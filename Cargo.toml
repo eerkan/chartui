@@ -1,0 +1,69 @@
+[package]
+name = "tui-btc"
+version = "0.6.2"
+edition = "2024"
+description = "Terminalde canlı Binance USDT-M futures grafikleri, göstergeler, emir defteri ve alarmlar"
+readme = "README.md"
+# license / repository: yayımlanmayan kişisel bir proje; lisans seçimi sahibine bağlıdır.
+
+# Lint düzeyleri `cargo clippy` ile doğrudan uygulanır (Cargo ≥ 1.74). Amaç, düz
+# `cargo clippy --all-targets -- -D warnings` komutunun temiz olmasıdır.
+[lints.rust]
+# Bu kod tabanı `unsafe` kullanmaz; gelecekte de kullanılmasın.
+unsafe_code = "forbid"
+# Rust API Guidelines: her genel öğe belgelenir ve genel türler `Debug` üretir (C-DEBUG).
+# Uygulamanın kendi durum yapılarındaki alanlar için yerinde, gerekçeli istisnalar var.
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# ---- Gerekçeli istisnalar ---------------------------------------------------------
+# Grafik hizalaması ve fiyat biçimlendirmede float↔tam sayı dönüşümleri yaygındır. `as`
+# dönüşümleri doyurucudur (NaN → 0, taşma → sınır) ve arayüz testleri 34 ekran durumunu
+# 168 terminal boyutunda çizerek panik olmadığını doğrular.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_lossless = "allow"
+# Çizim ve tuş işleme işlevleri ekranın yapısını izlediği için doğası gereği uzundur.
+too_many_lines = "allow"
+# Gösterge matematiğinde kısa değişken adları (p, c, x, y) alışılmış gösterimdir.
+many_single_char_names = "allow"
+# Görünüm ve ayar yapıları kullanıcıya açık anahtarlardan oluşur; bayrak alanları doğaldır.
+struct_excessive_bools = "allow"
+# `#[must_use]` yalnız anlamlı olduğu yerde (saf hesap işlevleri) elle eklenir; her alıcıya
+# (getter) iliştirilmesi gürültü yaratır.
+must_use_candidate = "allow"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+crossterm = "0.28"
+ratatui = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tungstenite = { version = "0.30.0", default-features = false, features = ["rustls-tls-webpki-roots", "handshake"] }
+
+[dev-dependencies]
+# Entegrasyon testleri ve örnekler örnek veri üreticisini (`sample`, `dev` özelliği) kullanır.
+# Paketin kendisine dev-bağımlılık sayesinde düz `cargo test` ekran testlerini de çalıştırır;
+# `dev` özelliği yalnız test/örnek hedeflerinde açık kalır, gerçek derlemeye sızmaz.
+tui-btc = { path = ".", features = ["dev"] }
+
+[features]
+# Geliştirici araçları: örnek veri üretici ve ekran görüntüsü örneği
+dev = []
+
+[[example]]
+name = "snapshot"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

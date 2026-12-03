@@ -1,0 +1,5 @@
+/target
+# macOS
+.DS_Store
+# Kaynak yedek arşivleri: yerelde tutulur, git tarihçesine girmez
+/.backup/
