@@ -13,6 +13,7 @@ Telegram/Discord alerts and a command palette. No API key is needed; whoever wan
 a real account **read-only**.
 
 ```sh
+brew install eerkan/chartui/chartui               # with Homebrew, on macOS and Linux
 chartui                                         # opens with the saved settings
 chartui SOLUSDT --tf 1d --sub cvd               # daily chart + CVD
 chartui BTC --split mtf --theme tokyo           # the same coin as a 4h/1h/15m/1m MTF 2x2 view

@@ -77,34 +77,51 @@ cargo run --example probe -- 30
 `Formula/chartui.rb` installs chartui on macOS and Linux with [Homebrew](https://brew.sh). It
 downloads the archive of one commit of the repository, checks its checksum and builds the binary
 with `cargo`; the `rust` formula is a build dependency. Homebrew loads a formula only by its name
-from a tap, never from a path or a URL, so users get it through a tap: a GitHub repository named
-`homebrew-chartui` under the project's account that holds this file under `Formula/`. A tap that
-is not Homebrew's own is loaded only after the user has trusted it:
+from a tap, never from a path or a URL, so the file is published in the tap `eerkan/chartui`, the
+GitHub repository `eerkan/homebrew-chartui`. One command installs it: Homebrew taps the
+repository, trusts that one formula and pours a prebuilt bottle on the platforms homebrew-core
+bottles for, macOS with Apple Silicon and Linux; elsewhere it builds the formula.
 
 ```sh
-brew trust eerkan/chartui
-brew tap eerkan/chartui
-brew install chartui
+brew install eerkan/chartui/chartui
 ```
 
-To try a changed file before it is published, put it into a local tap of the same name and
-remove that tap again afterwards:
+The formula in this repository has no bottle block. When a copy without one reaches the default
+branch of the tap, its workflow `Bottles` builds the bottles with `brew test-bot`, uploads them to
+a release of the tap and commits the bottle block into the tap's copy of the formula. The workflow
+runs by hand as well, from the Actions tab of the tap.
+
+A tap that is not Homebrew's own is loaded only after it was trusted. The fully qualified command
+above trusts that one formula, for as long as it is installed. After a `brew tap eerkan/chartui`
+of their own, users need `brew trust eerkan/chartui` before the bare name `chartui` works.
+
+After a release, `url`, `version` and `sha256` of the formula change together: the checksum is
+that of the archive the URL points to (`shasum -a 256` of the downloaded file). Then the file is
+copied into the tap as it is and pushed there:
 
 ```sh
-brew tap-new eerkan/chartui
+brew tap eerkan/chartui
 cp Formula/chartui.rb "$(brew --repository eerkan/chartui)/Formula/"
+git -C "$(brew --repository eerkan/chartui)" commit -am "chartui <version>"
+git -C "$(brew --repository eerkan/chartui)" push
+```
+
+To try a changed file before it is published, copy it over the one in the local tap and remove
+that tap again afterwards:
+
+```sh
+brew tap eerkan/chartui
 brew trust eerkan/chartui
+cp Formula/chartui.rb "$(brew --repository eerkan/chartui)/Formula/"
 brew install --build-from-source eerkan/chartui/chartui
 brew test eerkan/chartui/chartui
 brew audit --strict eerkan/chartui/chartui
 brew uninstall chartui && brew untap eerkan/chartui && brew untrust eerkan/chartui
 ```
 
-`brew tap-new` also writes the GitHub workflows that test a tap and publish its bottles; keep
-them when that directory becomes the tap repository. After a release, `url`, `version` and
-`sha256` of the formula change together: the checksum is that of the archive the URL points to
-(`shasum -a 256` of the downloaded file). `brew style` checks the file as it is in the
-repository; `brew audit` and `brew test` read a formula from a tap.
+`brew style` checks the file as it is in the repository; `brew audit` and `brew test` read a
+formula from a tap. The tap repository was created with `brew tap-new`; its `brew test-bot`
+workflow runs on every push and checks the syntax and the style of the tap.
 
 ## Running the app by hand without touching your settings
 
