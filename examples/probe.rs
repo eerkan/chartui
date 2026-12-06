@@ -1,12 +1,13 @@
-//! Tanı aracı: birleşik akışa bağlanır ve gelen mesajları olay türüne göre sayar.
+//! Diagnostic tool: connects to the combined stream and counts the incoming messages by event
+//! type.
 //!
-//! Borsanın bazı canlı akışları bölgeye ya da zamana göre gelmeyebiliyor; bu araç hangilerinin
-//! çalıştığını gösterir (eksik kalanlar uygulamada REST ile tamamlanır):
+//! Some of the exchange's live streams may not arrive depending on the region or the time; this
+//! tool shows which ones work (the missing ones are filled in with REST in the app):
 //!
 //! ```text
-//! cargo run --example probe                 # uygulamanın kullandığı tüm akışlar, 10 sn
-//! cargo run --example probe -- 30           # aynıısı 30 sn
-//! cargo run --example probe -- btcusdt@trade btcusdt@kline_1m   # yalnız bu akışlar
+//! cargo run --example probe                 # all streams the app uses, 10 s
+//! cargo run --example probe -- 30           # the same for 30 s
+//! cargo run --example probe -- btcusdt@trade btcusdt@kline_1m   # only these streams
 //! ```
 
 use std::collections::BTreeMap;
@@ -17,12 +18,12 @@ use tungstenite::stream::MaybeTlsStream;
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    // İlk argüman bir sayıysa süre (saniye)
+    // If the first argument is a number it is the duration (seconds)
     let secs: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(10);
     if args.first().is_some_and(|a| a.parse::<u64>().is_ok()) {
         args.remove(0);
     }
-    // Akış adları verilirse yalnızca onlar istenir
+    // If stream names are given, only those are requested
     let url = if args.len() == 1 && args[0].starts_with("wss://") {
         args[0].clone()
     } else if args.is_empty() {
@@ -36,11 +37,11 @@ fn main() {
         )
     };
     eprintln!(
-        "URL uzunluğu: {}  akış sayısı: {}",
+        "URL length: {}  stream count: {}",
         url.len(),
         url.matches('@').count()
     );
-    let (mut ws, resp) = tungstenite::connect(url.as_str()).expect("bağlan");
+    let (mut ws, resp) = tungstenite::connect(url.as_str()).expect("connect");
     eprintln!("HTTP {}", resp.status());
     match ws.get_mut() {
         MaybeTlsStream::Rustls(s) => {
@@ -60,7 +61,8 @@ fn main() {
         match ws.read() {
             Ok(Message::Text(t)) => {
                 let v: serde_json::Value = serde_json::from_str(t.as_str()).unwrap_or_default();
-                // Olay türü (`data.e` ya da kökteki `e`) akıştan daha güvenilir anahtardır
+                // The event type (`data.e` or the root `e`) is a more reliable key than the stream
+                // name
                 let data = v.get("data").unwrap_or(&v);
                 let short = data
                     .get("e")
@@ -78,7 +80,7 @@ fn main() {
                     .or_insert_with(|| t.as_str().chars().take(260).collect());
             }
             Ok(other) => {
-                *counts.entry(format!("KARE: {other:?}")).or_default() += 1;
+                *counts.entry(format!("FRAME: {other:?}")).or_default() += 1;
             }
             Err(e) => {
                 let _ = ws.flush();
@@ -87,21 +89,21 @@ fn main() {
         }
     }
     let _ = std::io::stderr().flush();
-    println!("== akış başına mesaj sayısı ==");
+    println!("== message count per stream ==");
     for (k, v) in &counts {
         println!("{v:6}  {k}");
     }
-    println!("== sınıflandırma ==");
+    println!("== classification ==");
     for (k, v) in &feeds {
         println!("{v:6}  {k}");
     }
-    println!("== ilk mesaj örnekleri ==");
+    println!("== first message samples ==");
     for (k, v) in &first {
         println!("[{k}]\n  {v}");
     }
-    println!("== durum ==");
+    println!("== status ==");
     println!(
-        "ticker hazır: {:?}  şerit: {}  kit hazır: {}  offset: {}",
+        "ticker ready: {:?}  tape: {}  book ready: {}  offset: {}",
         app.tickers
             .iter()
             .map(tui_btc::app::Ticker::ready)

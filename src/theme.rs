@@ -1,8 +1,8 @@
-//! Renk paletleri ve tema seçici.
+//! Color palettes and theme selection.
 //!
-//! Altı hazır tema (Binance Koyu, Catppuccin, Tokyo Night, Amber, Monokrom, Açık); her birinin
-//! truecolor ve 256 renk karşılığı vardır. Renk derinliği `TUI_BTC_COLOR` (`truecolor` / `256`)
-//! ile zorlanabilir.
+//! Six built-in themes (Binance Dark, Catppuccin, Tokyo Night, Amber, Monochrome, Light); each has
+//! a truecolor and a 256-color variant. The color depth can be forced with `TUI_BTC_COLOR`
+//! (`truecolor` / `256`).
 
 use std::str::FromStr;
 
@@ -10,6 +10,7 @@ use ratatui::style::{Color, Modifier, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::app::NameError;
+use crate::t;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::Rgb(r, g, b)
@@ -19,11 +20,11 @@ const fn ix(i: u8) -> Color {
     Color::Indexed(i)
 }
 
-/// Tema kimliği; yapılandırma dosyasında küçük harf adla saklanır.
+/// Theme identifier; stored as a lowercase name in the configuration file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeId {
-    /// Binance Koyu (varsayılan)
+    /// Binance Dark (default)
     #[default]
     Binance,
     /// Catppuccin
@@ -32,13 +33,13 @@ pub enum ThemeId {
     TokyoNight,
     /// Bloomberg Amber
     Amber,
-    /// Monokrom
+    /// Monochrome
     Monochrome,
-    /// Açık
+    /// Light
     Light,
 }
 
-/// Temalar, dolaşım sırasıyla.
+/// All themes, in cycle order.
 pub const ALL_THEMES: [ThemeId; 6] = [
     ThemeId::Binance,
     ThemeId::Catppuccin,
@@ -48,39 +49,39 @@ pub const ALL_THEMES: [ThemeId; 6] = [
     ThemeId::Light,
 ];
 
-/// Olası adlardan değer çözer; eşdeğeri [`parse`](Self::parse).
+/// Parses a value from any of the accepted names; equivalent to [`parse`](Self::parse).
 impl FromStr for ThemeId {
     type Err = NameError;
 
     fn from_str(s: &str) -> Result<Self, NameError> {
         match s.trim().to_lowercase().as_str() {
-            "binance" | "dark" | "koyu" => Ok(Self::Binance),
+            "binance" | "dark" => Ok(Self::Binance),
             "catppuccin" | "mocha" => Ok(Self::Catppuccin),
             "tokyo" | "tokyonight" | "tokyo-night" => Ok(Self::TokyoNight),
             "amber" | "bloomberg" | "retro" => Ok(Self::Amber),
-            "mono" | "monochrome" | "monokrom" => Ok(Self::Monochrome),
-            "light" | "acik" | "açık" => Ok(Self::Light),
+            "mono" | "monochrome" => Ok(Self::Monochrome),
+            "light" => Ok(Self::Light),
             _ => Err(NameError),
         }
     }
 }
 
 impl ThemeId {
-    /// Türkçe görünen ad.
+    /// Display name in the interface language.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Binance => "Binance Koyu",
+            Self::Binance => t!("Binance Dark"),
             Self::Catppuccin => "Catppuccin",
             Self::TokyoNight => "Tokyo Night",
             Self::Amber => "Bloomberg Amber",
-            Self::Monochrome => "Monokrom",
-            Self::Light => "Açık",
+            Self::Monochrome => t!("Monochrome"),
+            Self::Light => t!("Light"),
         }
     }
 
-    /// Yapılandırmadaki ve komut satırındaki kısa ad.
-    pub fn slug(self) -> &'static str {
+    /// Short name used in the configuration and on the command line.
+    pub const fn slug(self) -> &'static str {
         match self {
             Self::Binance => "binance",
             Self::Catppuccin => "catppuccin",
@@ -91,13 +92,13 @@ impl ThemeId {
         }
     }
 
-    /// Kısa ad ya da diğer adından tema çözer; tanınmazsa `None`.
+    /// Resolves a theme from its short name or an alias; `None` if unrecognized.
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         s.parse().ok()
     }
 
-    /// Döngüdeki bir sonraki tema.
+    /// The next theme in the cycle.
     #[must_use]
     pub fn next(self) -> Self {
         let i = ALL_THEMES.iter().position(|t| *t == self).unwrap_or(0);
@@ -105,65 +106,66 @@ impl ThemeId {
     }
 }
 
-/// Tek bir temanın renk paleti.
+/// The color palette of a single theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Theme {
-    /// Hangi tema
+    /// Which theme
     pub id: ThemeId,
-    /// Truecolor palet mi
+    /// Whether the palette is truecolor
     pub truecolor: bool,
-    /// Sayfa zemini (koyu temalarda terminalin kendi zemini: `Color::Reset`, açık temada açık renk)
+    /// Page background (the terminal's own background on dark themes: `Color::Reset`; a light
+    /// color on the light theme)
     pub bg: Color,
-    /// Ekran görüntüsü dışa aktarımı için varsayılan arka plan (hex)
+    /// Default background for screenshot export (hex)
     pub canvas_hex: &'static str,
-    /// Ana metin
+    /// Main text
     pub fg: Color,
-    /// İkincil metin (etiketler)
+    /// Secondary text (labels)
     pub dim: Color,
-    /// Sönük metin (eksenler)
+    /// Muted text (axes)
     pub muted: Color,
-    /// Çok sönük metin
+    /// Very faint text
     pub faint: Color,
-    /// Grafik ızgarası
+    /// Chart grid
     pub grid: Color,
-    /// Bölücü çizgiler
+    /// Divider lines
     pub rule: Color,
-    /// Yükseliş (mum, ok, metin)
+    /// Up move (candle, arrow, text)
     pub up: Color,
-    /// Düşüş
+    /// Down move
     pub down: Color,
-    /// Hacim ve derinlik çubukları (yumuşak ton)
+    /// Volume and depth bars (soft tone)
     pub up_vol: Color,
-    /// Düşüş hacim çubuğu
+    /// Down volume bar
     pub down_vol: Color,
-    /// Vurgu rengi (marka, seçim, duvar)
+    /// Accent color (brand, selection, wall)
     pub accent: Color,
-    /// MA / EMA çizgi renkleri
+    /// MA / EMA line colors
     pub ma: [Color; 3],
-    /// Bollinger bandı çizgi rengi
+    /// Bollinger band line color
     pub bb: Color,
-    /// VWAP çizgi rengi
+    /// VWAP line color
     pub vwap: Color,
-    /// Ichimoku [Tenkan, Kijun] çizgi renkleri (bulut yumuşak yeşil/kırmızı tonlarla dolgulanır)
+    /// Ichimoku [Tenkan, Kijun] line colors (the cloud is filled with soft green/red tones)
     pub ichi: [Color; 2],
-    /// Oturum çizgi renkleri: [Asya, Londra, New York]
+    /// Session line colors: [Asia, London, New York]
     pub sessions: [Color; 3],
-    /// Çapraz imleç ve cetvel
+    /// Crosshair and ruler
     pub crosshair: Color,
-    /// Alt kısayol çubuğunun zemini
+    /// Background of the bottom shortcut bar
     pub bar_bg: Color,
-    /// Tuş rozetlerinin zemini
+    /// Background of the key badges
     pub key_bg: Color,
-    /// Seçili sekmenin zemini
+    /// Background of the selected tab
     pub sel_bg: Color,
-    /// Nötr etiket zemini (çapraz imleç)
+    /// Neutral label background (crosshair)
     pub tag_bg: Color,
-    /// Parlak zemin üzerindeki metin
+    /// Text on a bright background
     pub tag_fg: Color,
 }
 
 impl Theme {
-    /// Tema ve renk derinliğine göre paleti döndürür.
+    /// Returns the palette for the given theme and color depth.
     #[must_use]
     pub fn for_id(id: ThemeId, truecolor: bool) -> Self {
         match (id, truecolor) {
@@ -182,18 +184,18 @@ impl Theme {
         }
     }
 
-    /// 256 renkli varsayılan (Binance) paleti.
+    /// The default (Binance) palette in 256 colors.
     #[must_use]
     pub fn indexed() -> Self {
         Self::binance_256()
     }
 
-    /// Truecolor varsayılan (Binance) paleti.
+    /// The default (Binance) palette in truecolor.
     pub fn truecolor() -> Self {
         Self::binance_tc()
     }
 
-    /// Terminalin renk derinliğini algılar (`TUI_BTC_COLOR` önceliklidir).
+    /// Detects the terminal's color depth (`TUI_BTC_COLOR` takes precedence).
     pub fn detect_truecolor() -> bool {
         match std::env::var("TUI_BTC_COLOR").ok().as_deref() {
             Some("truecolor" | "24bit" | "rgb") => true,
@@ -202,34 +204,34 @@ impl Theme {
         }
     }
 
-    /// Terminalin renk desteğine göre varsayılan (Binance) paleti seçer.
+    /// Selects the default (Binance) palette based on the terminal's color support.
     #[must_use]
     pub fn detect() -> Self {
         Self::for_id(ThemeId::Binance, Self::detect_truecolor())
     }
 
-    /// Verilen renkte normal metin stili.
-    pub fn text(self, c: Color) -> Style {
+    /// Normal text style in the given color.
+    pub const fn text(self, c: Color) -> Style {
         Style::new().fg(c)
     }
 
-    /// Verilen renkte kalın metin stili.
-    pub fn strong(self, c: Color) -> Style {
+    /// Bold text style in the given color.
+    pub const fn strong(self, c: Color) -> Style {
         Style::new().fg(c).add_modifier(Modifier::BOLD)
     }
 
-    /// Parlak zeminli eksen etiketi stili
+    /// Axis label style with a bright background
     #[must_use]
-    pub fn tag(self, bg: Color) -> Style {
+    pub const fn tag(self, bg: Color) -> Style {
         Style::new()
             .fg(self.tag_fg)
             .bg(bg)
             .add_modifier(Modifier::BOLD)
     }
 
-    // ---- Palet tanımları -------------------------------------------------------------
+    // ---- Palette definitions -----------------------------------------------------------
 
-    fn binance_tc() -> Self {
+    const fn binance_tc() -> Self {
         Self {
             id: ThemeId::Binance,
             truecolor: true,
@@ -260,7 +262,7 @@ impl Theme {
         }
     }
 
-    fn binance_256() -> Self {
+    const fn binance_256() -> Self {
         Self {
             id: ThemeId::Binance,
             truecolor: false,
@@ -291,7 +293,7 @@ impl Theme {
         }
     }
 
-    fn catppuccin_tc() -> Self {
+    const fn catppuccin_tc() -> Self {
         Self {
             id: ThemeId::Catppuccin,
             truecolor: true,
@@ -322,7 +324,7 @@ impl Theme {
         }
     }
 
-    fn catppuccin_256() -> Self {
+    const fn catppuccin_256() -> Self {
         Self {
             id: ThemeId::Catppuccin,
             truecolor: false,
@@ -353,7 +355,7 @@ impl Theme {
         }
     }
 
-    fn tokyo_tc() -> Self {
+    const fn tokyo_tc() -> Self {
         Self {
             id: ThemeId::TokyoNight,
             truecolor: true,
@@ -384,7 +386,7 @@ impl Theme {
         }
     }
 
-    fn tokyo_256() -> Self {
+    const fn tokyo_256() -> Self {
         Self {
             id: ThemeId::TokyoNight,
             truecolor: false,
@@ -415,7 +417,7 @@ impl Theme {
         }
     }
 
-    fn amber_tc() -> Self {
+    const fn amber_tc() -> Self {
         Self {
             id: ThemeId::Amber,
             truecolor: true,
@@ -446,7 +448,7 @@ impl Theme {
         }
     }
 
-    fn amber_256() -> Self {
+    const fn amber_256() -> Self {
         Self {
             id: ThemeId::Amber,
             truecolor: false,
@@ -477,7 +479,7 @@ impl Theme {
         }
     }
 
-    fn mono_tc() -> Self {
+    const fn mono_tc() -> Self {
         Self {
             id: ThemeId::Monochrome,
             truecolor: true,
@@ -508,7 +510,7 @@ impl Theme {
         }
     }
 
-    fn mono_256() -> Self {
+    const fn mono_256() -> Self {
         Self {
             id: ThemeId::Monochrome,
             truecolor: false,
@@ -539,7 +541,7 @@ impl Theme {
         }
     }
 
-    fn light_tc() -> Self {
+    const fn light_tc() -> Self {
         Self {
             id: ThemeId::Light,
             truecolor: true,
@@ -570,7 +572,7 @@ impl Theme {
         }
     }
 
-    fn light_256() -> Self {
+    const fn light_256() -> Self {
         Self {
             id: ThemeId::Light,
             truecolor: false,

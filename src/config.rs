@@ -1,4 +1,4 @@
-//! Kalıcı yapılandırma dosyası (`~/.config/tui-btc/config.toml`).
+//! Persistent configuration file (`~/.config/tui-btc/config.toml`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,74 +6,98 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{
-    Alert, App, ChartMode, HLine, IndicatorConfig, LayoutMode, Position, SubPane, SymbolInfo,
-    TIMEFRAMES, TrendLine, WorkspacePreset, default_symbols, tf_by_label,
+    Alert, Anchors, App, ChartMode, HLine, IndicatorConfig, LayoutMode, Position, SubPane,
+    SymbolInfo, TIMEFRAMES, TrendLine, UnitSizes, WorkspacePreset, default_symbols, tf_by_label,
 };
+use crate::i18n::Lang;
+use crate::sessions::{SessionSetting, settings_of};
+use crate::strategy::BacktestSettings;
 use crate::theme::ThemeId;
 
-/// `config.toml` dosyasının tamamı; eksik alanlar varsayılan değerleriyle okunur.
+/// The whole `config.toml` file; missing fields are read with their default values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// İzlenen semboller
+    /// Watched symbols
     pub symbols: Vec<SymbolInfo>,
-    /// Açılışta seçili sembol
+    /// Symbol selected at startup
     pub active_symbol: String,
-    /// Periyot etiketi (`"1h"`)
+    /// Timeframe label (`"1h"`)
     pub timeframe: String,
-    /// Tema
+    /// Theme
     pub theme: ThemeId,
-    /// Yerleşim
+    /// Layout
     pub layout: LayoutMode,
-    /// Çizim modu
+    /// Chart mode
     pub chart_mode: ChartMode,
-    /// Logaritmik fiyat ekseni
+    /// Logarithmic price axis
     pub log_scale: bool,
-    /// Hacim paneli açık
+    /// The price axis shows percentages
+    pub percent_scale: bool,
+    /// Interface language
+    pub lang: Lang,
+    /// Volume pane is on
     pub show_volume: bool,
-    /// Hareketli ortalamalar açık
+    /// Moving averages are on
     pub show_ma: bool,
-    /// EMA'lar açık
+    /// EMAs are on
     pub show_ema: bool,
-    /// Bollinger bantları açık
+    /// Bollinger bands are on
     pub show_bb: bool,
-    /// VWAP açık
+    /// VWAP is on
     pub show_vwap: bool,
-    /// Hacim profili açık
+    /// Volume profile is on
     pub show_vpvr: bool,
-    /// Fibonacci açık
+    /// Fibonacci is on
     pub show_fib: bool,
-    /// Supertrend açık
+    /// Supertrend is on
     pub show_supertrend: bool,
-    /// Uyumsuzluk işaretleri açık
+    /// Divergence marks are on
     pub show_div: bool,
-    /// Ichimoku açık
+    /// Ichimoku is on
     pub show_ichimoku: bool,
-    /// Piyasa yapısı açık
+    /// Market structure is on
     pub show_structure: bool,
-    /// Oturum çizgileri açık
+    /// Session lines are on
     pub show_sessions: bool,
-    /// Likidasyon kümeleri açık
+    /// Liquidation clusters are on
     pub show_liq: bool,
-    /// Emir defteri gruplama düzeyi
+    /// Order book grouping level
     pub book_group: u8,
-    /// Yardımcı panel
+    /// Sub-pane
     pub sub_pane: SubPane,
-    /// Yan panel: `Some` kullanıcı seçimi, `None` otomatik
+    /// Side panel: `Some` user choice, `None` automatic
     pub panel: Option<bool>,
-    /// Gösterge parametreleri
+    /// Indicator parameters
     pub indicators: IndicatorConfig,
-    /// Kullanıcının kaydettiği özel masalar (en çok dört; `slot` 1..=4 → F1..F4).
-    /// TOML `None` değerli dizi elemanını serileştiremediği için tablo listesi olarak tutulur.
+    /// Custom workspaces saved by the user (at most four; `slot` 1..=4 → F1..F4).
+    /// Kept as a list of tables because TOML cannot serialize an array element valued `None`.
     pub custom_workspaces: Vec<WorkspacePreset>,
-    /// Yatay çizgiler
+    /// Horizontal lines
     pub hlines: Vec<HLine>,
-    /// Trend çizgileri
+    /// Trend lines
     pub trendlines: Vec<TrendLine>,
-    /// Alarmlar
+    /// Alerts
     pub alerts: Vec<Alert>,
-    /// Takip pozisyonları
+    /// Tracked positions
     pub positions: Vec<Position>,
+    /// Unit sizes of the price-based charts chosen by the user
+    #[serde(skip_serializing_if = "UnitSizes::is_empty")]
+    pub unit_sizes: UnitSizes,
+    /// Where the units of each series start, per pair and timeframe
+    #[serde(skip_serializing_if = "Anchors::is_empty")]
+    pub anchors: Anchors,
+    /// Costs and sides of the backtests
+    #[serde(skip_serializing_if = "is_default")]
+    pub backtest: BacktestSettings,
+    /// Sessions of the settings
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sessions: Vec<SessionSetting>,
+}
+
+/// Whether the backtest settings are the ones the app starts with.
+fn is_default(settings: &BacktestSettings) -> bool {
+    *settings == BacktestSettings::default()
 }
 
 impl Default for Config {
@@ -86,6 +110,8 @@ impl Default for Config {
             layout: LayoutMode::Single,
             chart_mode: ChartMode::Candles,
             log_scale: false,
+            percent_scale: false,
+            lang: Lang::default(),
             show_volume: true,
             show_ma: true,
             show_ema: false,
@@ -108,40 +134,30 @@ impl Default for Config {
             trendlines: Vec::new(),
             alerts: Vec::new(),
             positions: Vec::new(),
+            unit_sizes: UnitSizes::default(),
+            anchors: Anchors::default(),
+            backtest: BacktestSettings::default(),
+            sessions: Vec::new(),
         }
     }
 }
 
 impl Config {
-    /// Ayar dosyasının yolu: `TUI_BTC_CONFIG` ayarlıysa o, yoksa `~/.config/tui-btc/config.toml`;
-    /// `HOME` yoksa `None`.
+    /// Path of the settings file: `TUI_BTC_CONFIG` if set, otherwise `~/.config/tui-btc/config.toml`;
+    /// `None` if `HOME` is unset.
     pub fn default_path() -> Option<PathBuf> {
-        if let Ok(p) = std::env::var("TUI_BTC_CONFIG")
-            && !p.trim().is_empty()
-        {
-            return Some(PathBuf::from(p));
-        }
-        let home = std::env::var_os("HOME")?;
-        Some(
-            PathBuf::from(home)
-                .join(".config")
-                .join("tui-btc")
-                .join("config.toml"),
-        )
+        crate::persist::user_path("TUI_BTC_CONFIG", "config.toml")
     }
 
-    /// `TUI_BTC_NO_CONFIG=1` ile kalıcı ayarlar kapatılmış mı.
+    /// Whether persistent settings are disabled with `TUI_BTC_NO_CONFIG=1`.
     pub fn disabled_by_env() -> bool {
-        matches!(
-            std::env::var("TUI_BTC_NO_CONFIG").ok().as_deref(),
-            Some("1" | "true" | "yes")
-        )
+        crate::persist::env_flag("TUI_BTC_NO_CONFIG")
     }
 
-    /// Dosyayı okur ve ayrıştırır; başarısız olursa `None`. Gösterge parametreleri güvenli aralığa çekilir.
-    pub fn load_from(path: &Path) -> Option<Self> {
-        let text = fs::read_to_string(path).ok()?;
-        let mut cfg: Self = toml::from_str(&text).ok()?;
+    /// Parses TOML text; `None` on failure. An empty symbol list falls back to the default and
+    /// indicator parameters are clamped to safe ranges.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut cfg: Self = toml::from_str(text).ok()?;
         if cfg.symbols.is_empty() {
             cfg.symbols = default_symbols();
         }
@@ -149,23 +165,30 @@ impl Config {
         Some(cfg)
     }
 
-    /// Yapılandırmayı TOML olarak dosyaya yazar.
+    /// Reads and parses the file; `None` if it cannot be read or is corrupt. For safe loading
+    /// that keeps a corrupt file from being overwritten by the next save, see [`Config::load`].
+    pub fn load_from(path: &Path) -> Option<Self> {
+        Self::parse(&fs::read_to_string(path).ok()?)
+    }
+
+    /// Loads the file safely: returns the default settings if the file is missing or empty; the
+    /// corrupt file is backed up and a warning to show the user is prepared.
+    pub fn load(path: &Path) -> crate::persist::Loaded<Self> {
+        crate::persist::load_or_default(path, Self::parse)
+    }
+
+    /// Writes the configuration to the file as TOML.
     ///
     /// # Errors
     ///
-    /// Üst dizin oluşturulamazsa ya da dosya yazılamazsa. İçerik önce geçici bir dosyaya yazılır, sonra ad değiştirilir.
+    /// If the parent directory cannot be created or the file cannot be written. The content is
+    /// first written to a temporary file, which is then renamed.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let body = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, body)?;
-        fs::rename(&tmp, path)?;
-        Ok(())
+        crate::persist::write_atomically(path, &body)
     }
 
-    /// Uygulama durumundan kaydedilecek yapılandırmayı üretir.
+    /// Builds the configuration to save from the application state.
     pub fn from_app(app: &App) -> Self {
         Self {
             symbols: app.symbols.clone(),
@@ -175,6 +198,8 @@ impl Config {
             layout: app.view.layout,
             chart_mode: app.view.chart_mode,
             log_scale: app.view.log_scale,
+            percent_scale: app.view.percent_scale,
+            lang: crate::i18n::lang(),
             show_volume: app.view.show_volume,
             show_ma: app.view.show_ma,
             show_ema: app.view.show_ema,
@@ -197,10 +222,15 @@ impl Config {
             trendlines: app.trendlines.clone(),
             alerts: app.alerts.clone(),
             positions: app.positions.clone(),
+            unit_sizes: app.unit_sizes.clone(),
+            anchors: app.anchors.clone(),
+            backtest: app.backtest,
+            sessions: settings_of(&app.sessions),
         }
     }
 
-    /// Kayıtlı ayarları uygulama durumuna yazar; geçersiz sembol ve periyot yok sayılır.
+    /// Writes the saved settings into the application state; invalid symbols and timeframes are
+    /// ignored.
     pub fn apply_to(&self, app: &mut App) {
         if !self.symbols.is_empty() {
             let mut next = App::with_symbols(self.symbols.clone());
@@ -218,6 +248,8 @@ impl Config {
         app.view.layout = self.layout;
         app.view.chart_mode = self.chart_mode;
         app.view.log_scale = self.log_scale;
+        app.view.percent_scale = self.percent_scale;
+        crate::i18n::set_lang(self.lang);
         app.view.show_volume = self.show_volume;
         app.view.show_ma = self.show_ma;
         app.view.show_ema = self.show_ema;
@@ -245,6 +277,15 @@ impl Config {
         app.trendlines.clone_from(&self.trendlines);
         app.alerts.clone_from(&self.alerts);
         app.positions.clone_from(&self.positions);
+        app.unit_sizes.clone_from(&self.unit_sizes);
+        app.anchors.clone_from(&self.anchors);
+        app.backtest = self.backtest.sanitized();
+        // A session the settings describe badly is left out
+        app.sessions = self
+            .sessions
+            .iter()
+            .filter_map(SessionSetting::session)
+            .collect();
         app.config_dirty = false;
     }
 }

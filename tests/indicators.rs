@@ -1,4 +1,4 @@
-//! `indicators` modülünün genel API'si üzerinden davranışını sınayan entegrasyon testleri.
+//! Integration tests exercising the behavior through the public API of the `indicators` module.
 
 use tui_btc::app::Candle;
 use tui_btc::indicators::*;
@@ -171,26 +171,27 @@ fn v6_ichimoku_stochrsi_structure_patterns_and_liq() {
 
     let closes: Vec<f64> = cs.iter().map(|c| c.close).collect();
     let sr = stoch_rsi(&closes, 14, 14, 3, 3);
-    let last_sr = sr.last().unwrap().expect("stoch_rsi hazır");
+    let last_sr = sr.last().unwrap().expect("stoch_rsi ready");
     assert!((0.0..=100.0).contains(&last_sr.k) && (0.0..=100.0).contains(&last_sr.d));
 
     let ms = market_structure(&cs);
-    assert!(!ms.is_empty(), "BOS/CHoCH üretmeli");
+    assert!(!ms.is_empty(), "must produce BOS/CHoCH");
 
-    // Hammer mum testi
+    // Hammer candle test
     let mut pat_cs = vec![c(0, 102.0, 103.0, 99.0, 100.0, 5.0)];
     pat_cs.push(c(60_000, 100.0, 101.2, 95.0, 101.0, 8.0));
     let pats = candle_patterns(&pat_cs);
     assert!(pats.iter().any(|p| p.kind == CandlePatternKind::Hammer));
 
     let liqs = liquidation_clusters(&cs, cs.last().unwrap().close);
-    assert!(!liqs.is_empty(), "likidasyon bantları üretmeli");
+    assert!(!liqs.is_empty(), "must produce liquidation bands");
     assert!(liqs.iter().all(|l| l.strength > 0.0 && l.strength <= 1.0));
 }
 
 #[test]
 fn liquidation_clusters_estimate_from_swing_points() {
-    // Net bir V: 110'dan 90.5'e inip 100'e dönüyor; en yüksek hacim dipte (long giriş bölgesi)
+    // A clear V: drops from 110 to 90.5 and returns to 100; the highest volume is at the bottom
+    // (long entry zone)
     let v_shape: Vec<Candle> = (0..40)
         .map(|i| {
             let base = if i < 20 {
@@ -211,32 +212,30 @@ fn liquidation_clusters_estimate_from_swing_points() {
     let last = v_shape.last().unwrap().close;
     let liqs = liquidation_clusters(&v_shape, last);
 
-    // Dipte (90.5) açılan long'lar için bakım marjı %0.5 ile likidasyon fiyatları
+    // For longs opened at the bottom (90.5), liquidation prices with a 0.5% maintenance margin
     for (lev, dist) in [(10u16, 0.095), (25, 0.035), (50, 0.015), (100, 0.005)] {
         let hit = liqs
             .iter()
             .find(|l| !l.is_short_liq && l.leverage == lev)
-            .unwrap_or_else(|| panic!("{lev}x long likidasyonu yok"));
+            .unwrap_or_else(|| panic!("no {lev}x long liquidation"));
         assert!(
             (hit.price - 90.5 * (1.0 - dist)).abs() < 1e-9,
             "{lev}x: {}",
             hit.price
         );
-        assert!(
-            hit.price < last,
-            "{lev}x likidasyon fiyatın altında kalmalı"
-        );
+        assert!(hit.price < last, "{lev}x must stay below the price");
     }
-    // En yüksek hacim dipte olduğundan long tarafı tam güçte; tepe noktası yok short üretmez
+    // Since the highest volume is at the bottom the long side is at full strength; no swing high
+    // means no short bands
     assert!((liqs.iter().find(|l| !l.is_short_liq).unwrap().strength - 1.0).abs() < 1e-9);
     assert!(
         liqs.iter().all(|l| !l.is_short_liq),
-        "yükseliş kısmında swing tepe noktası yok"
+        "no swing high in the rising part"
     );
     assert_eq!(liqs.len(), 4);
 
-    // Ters V (çatı): short girişleri tepede, likidasyon fiyatın üstünde.
-    // close = 200 − x olduğundan dip 90.5 → tepe 109.5; son fiyat 200 − 99.55 = 100.45
+    // Inverted V (ceiling): short entries at the top, liquidations above the price.
+    // Since close = 200 - x the bottom 90.5 -> top 109.5; the last price is 200 - 99.55 = 100.45
     let inverted: Vec<Candle> = v_shape
         .iter()
         .map(|c| {
@@ -259,7 +258,7 @@ fn liquidation_clusters_estimate_from_swing_points() {
     let l10 = liqs.iter().find(|l| l.leverage == 10).unwrap();
     assert!((l10.price - 109.5 * 1.095).abs() < 1e-9);
 
-    // Veri ya da fiyat yoksa bant üretilmez
+    // Without data or price no bands are produced
     assert!(liquidation_clusters(&v_shape[..5], last).is_empty());
     assert!(liquidation_clusters(&v_shape, 0.0).is_empty());
 }

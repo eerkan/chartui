@@ -1,18 +1,20 @@
 [package]
 name = "tui-btc"
-version = "0.6.2"
+version = "0.14.0"
 edition = "2024"
-description = "Terminalde canlı Binance USDT-M futures grafikleri, göstergeler, emir defteri ve alarmlar"
+# Rust 2024 edition and let chains are stable from this version on.
+rust-version = "1.88"
+description = "Live Binance USDT-M futures charts, indicators, order book and alerts in the terminal"
 readme = "README.md"
-# license / repository: yayımlanmayan kişisel bir proje; lisans seçimi sahibine bağlıdır.
+# license / repository: a personal project that is not published; the licence is the owner's choice.
 
-# Lint düzeyleri `cargo clippy` ile doğrudan uygulanır (Cargo ≥ 1.74). Amaç, düz
-# `cargo clippy --all-targets -- -D warnings` komutunun temiz olmasıdır.
+# Lint levels are applied directly by `cargo clippy` (Cargo >= 1.74). The goal is a clean
+# plain `cargo clippy --all-targets -- -D warnings`.
 [lints.rust]
-# Bu kod tabanı `unsafe` kullanmaz; gelecekte de kullanılmasın.
+# This code base does not use `unsafe`, and should not in the future.
 unsafe_code = "forbid"
-# Rust API Guidelines: her genel öğe belgelenir ve genel türler `Debug` üretir (C-DEBUG).
-# Uygulamanın kendi durum yapılarındaki alanlar için yerinde, gerekçeli istisnalar var.
+# Rust API Guidelines: every public item is documented and public types derive `Debug` (C-DEBUG).
+# The fields of the application's own state structs have justified exceptions in place.
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 
@@ -20,23 +22,23 @@ missing_debug_implementations = "warn"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
-# ---- Gerekçeli istisnalar ---------------------------------------------------------
-# Grafik hizalaması ve fiyat biçimlendirmede float↔tam sayı dönüşümleri yaygındır. `as`
-# dönüşümleri doyurucudur (NaN → 0, taşma → sınır) ve arayüz testleri 34 ekran durumunu
-# 168 terminal boyutunda çizerek panik olmadığını doğrular.
+# ---- Justified exceptions ---------------------------------------------------------
+# Float ↔ integer conversions are common in chart alignment and price formatting. `as`
+# conversions are saturating (NaN → 0, overflow → limit) and the interface tests draw 37 screen
+# states at 168 terminal sizes to verify that nothing panics.
 cast_possible_truncation = "allow"
 cast_possible_wrap = "allow"
 cast_sign_loss = "allow"
 cast_precision_loss = "allow"
 cast_lossless = "allow"
-# Çizim ve tuş işleme işlevleri ekranın yapısını izlediği için doğası gereği uzundur.
+# Drawing and key handling functions follow the structure of the screen and are long by nature.
 too_many_lines = "allow"
-# Gösterge matematiğinde kısa değişken adları (p, c, x, y) alışılmış gösterimdir.
+# Short variable names (p, c, x, y) are the usual notation in indicator maths.
 many_single_char_names = "allow"
-# Görünüm ve ayar yapıları kullanıcıya açık anahtarlardan oluşur; bayrak alanları doğaldır.
+# View and settings structs consist of user-facing keys; flag fields are natural there.
 struct_excessive_bools = "allow"
-# `#[must_use]` yalnız anlamlı olduğu yerde (saf hesap işlevleri) elle eklenir; her alıcıya
-# (getter) iliştirilmesi gürültü yaratır.
+# `#[must_use]` is added by hand only where it means something (pure computation functions);
+# attaching it to every getter creates noise.
 must_use_candidate = "allow"
 
 [dependencies]
@@ -51,13 +53,14 @@ toml = "0.8"
 tungstenite = { version = "0.30.0", default-features = false, features = ["rustls-tls-webpki-roots", "handshake"] }
 
 [dev-dependencies]
-# Entegrasyon testleri ve örnekler örnek veri üreticisini (`sample`, `dev` özelliği) kullanır.
-# Paketin kendisine dev-bağımlılık sayesinde düz `cargo test` ekran testlerini de çalıştırır;
-# `dev` özelliği yalnız test/örnek hedeflerinde açık kalır, gerçek derlemeye sızmaz.
+# Integration tests and examples use the sample data generator (`sample`, `dev` feature).
+# Thanks to this dev-dependency on the package itself, a plain `cargo test` also runs the screen
+# tests; the `dev` feature stays on for test and example targets only and never leaks into a real
+# build.
 tui-btc = { path = ".", features = ["dev"] }
 
 [features]
-# Geliştirici araçları: örnek veri üretici ve ekran görüntüsü örneği
+# Developer tools: sample data generator and the screenshot example
 dev = []
 
 [[example]]

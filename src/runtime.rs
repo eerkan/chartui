@@ -1,4 +1,4 @@
-//! Arka plan iş parçacıkları: WebSocket akışı, REST geçmiş/katalog/MTF yükleyici, tarayıcı ve Spot Basis.
+//! Background threads: WebSocket stream, REST history/catalog/MTF loader, scanner and Spot Basis.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -12,22 +12,24 @@ use crate::app::{
 };
 use crate::binance::{Client, apply_trades};
 use crate::stream;
+use crate::t;
 
 const SEC1_LOOKBACK_MS: i64 = 600_000;
 const HISTORY_LEN: usize = 600;
 const SEC1_STALE_MS: i64 = 5 * 60_000;
 
-/// Arayüz ile arka plan iş parçacıklarının paylaştığı uygulama durumu.
+/// Application state shared between the UI and the background threads.
 pub struct State {
-    /// Uygulama durumu; yalnız kısa sürelerle kilitlenir
+    /// Application state; locked only for short spans
     pub app: Mutex<App>,
-    /// Paylaşılan REST istemcisi; oluşturulamazsa `None`
+    /// Shared REST client; `None` if it cannot be created
     pub client: Option<Client>,
     quit: AtomicBool,
     epoch: AtomicU64,
 }
 
-// Uygulama durumu büyük ve sürekli değişir; `Debug` çıktısı kilide girmeden yalnız bayrağı gösterir.
+// The application state is large and changes constantly; the `Debug` output shows only the flag
+// without entering the lock.
 impl fmt::Debug for State {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("State")
@@ -37,10 +39,10 @@ impl fmt::Debug for State {
 }
 
 impl State {
-    /// Arka plan iş parçacığı ve ağ istemcisi olmadan bir `State`: yalnızca arayüz mantığını
-    /// (tuş/fare işleme, kilit kapsamı) sınayan testler için.
+    /// A `State` without background threads or a network client: for tests that exercise only the
+    /// UI logic (key/mouse handling, lock scoping).
     #[must_use]
-    pub fn detached(app: App) -> Self {
+    pub const fn detached(app: App) -> Self {
         Self {
             app: Mutex::new(app),
             client: None,
@@ -49,42 +51,43 @@ impl State {
         }
     }
 
-    /// Uygulama durumunu kilitler. Kilit zehirlenmişse (başka bir iş parçacığı tutarken
-    /// paniklediyse) içerdiği durum yine de kullanılır: kilitleri kalmış bir arayüz, bozuk bir
-    /// kareden iyidir.
+    /// Locks the application state. If the lock is poisoned (another thread panicked while
+    /// holding it), the contained state is still used: a UI with working locks is better than a
+    /// broken frame.
     pub fn lock(&self) -> MutexGuard<'_, App> {
         self.app
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Uygulamadan çıkış istenmiş mi?
+    /// Has the app been asked to quit?
     pub fn is_quit(&self) -> bool {
         self.quit.load(Ordering::Relaxed)
     }
 
-    /// Uygulamadan çıkış isteğini işaretler; iş parçacıkları bunu görüp döngülerini bırakır.
+    /// Flags the request to quit the app; the threads see it and leave their loops.
     pub fn quit(&self) {
         self.quit.store(true, Ordering::Relaxed);
     }
 
-    /// WebSocket bağlantısının kaç kez kurulduğunu sayar (yeniden bağlanmada geçmiş tazelenir).
+    /// Counts how many times the WebSocket connection has been established (history is refreshed
+    /// on reconnect).
     pub fn epoch(&self) -> u64 {
         self.epoch.load(Ordering::Relaxed)
     }
 
-    /// Bağlantı sayacını bir artırır.
+    /// Increments the connection counter by one.
     pub fn bump_epoch(&self) {
         self.epoch.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-/// Varsayılan sembollerle arka plan iş parçacıklarını başlatır ve paylaşılan durumu döner.
+/// Starts the background threads with the default symbols and returns the shared state.
 pub fn spawn() -> Arc<State> {
     spawn_with_app(App::new())
 }
 
-/// Verilen durumla arka plan iş parçacıklarını başlatır ve paylaşılan durumu döner.
+/// Starts the background threads with the given state and returns the shared state.
 pub fn spawn_with_app(app: App) -> Arc<State> {
     let client = Client::new().ok();
     let state = Arc::new(State {
@@ -96,13 +99,13 @@ pub fn spawn_with_app(app: App) -> Arc<State> {
     if state.client.is_none() {
         state
             .lock()
-            .data_fail("HTTP istemcisi oluşturulamadı; yalnızca canlı akış kullanılacak");
+            .data_fail(t!("Could not build HTTP client; live stream only"));
     }
 
     let ws = Arc::clone(&state);
     spawn_thread("tui-btc-ws", move || stream::ws_loop(&ws));
     let hist = Arc::clone(&state);
-    spawn_thread("tui-btc-gecmis", move || history_loop(&hist));
+    spawn_thread("tui-btc-history", move || history_loop(&hist));
     let poll = Arc::clone(&state);
     spawn_thread("tui-btc-poll", move || poll_loop(&poll));
     state
@@ -110,7 +113,7 @@ pub fn spawn_with_app(app: App) -> Arc<State> {
 
 fn spawn_thread(name: &str, f: impl FnOnce() + Send + 'static) {
     if let Err(e) = std::thread::Builder::new().name(name.to_string()).spawn(f) {
-        eprintln!("iş parçacığı başlatılamadı ({name}): {e}");
+        eprintln!("{}", t!("could not spawn thread ({}): {}", name, e));
     }
 }
 
@@ -126,6 +129,10 @@ fn needs_load(app: &App, pair: &str, tf: usize) -> bool {
     if !s.loaded {
         return now >= retry_at;
     }
+    // The history range is static: it is excluded from periodic refreshing and reconnect refreshes
+    if s.range.is_some() {
+        return false;
+    }
     if tf == TF_1S {
         return s
             .candles
@@ -135,7 +142,7 @@ fn needs_load(app: &App, pair: &str, tf: usize) -> bool {
     now >= retry_at && now - s.fetched_at > refresh_ms(TIMEFRAMES[tf].ms)
 }
 
-fn refresh_ms(tf_ms: i64) -> i64 {
+const fn refresh_ms(tf_ms: i64) -> i64 {
     match tf_ms {
         60_000 | 300_000 => 15_000,
         900_000 | 1_800_000 | 3_600_000 => 30_000,
@@ -158,30 +165,40 @@ fn preload_order(app: &App) -> Vec<(String, usize)> {
 
 fn load_series(state: &State, client: &Client, pair: &str, tf: usize) {
     let is_1s = tf == TF_1S;
-    {
+    let range = {
         let mut app = state.lock();
         let s = app.series_mut_by_pair(pair, tf);
         s.loading = true;
         s.load_started = now_ms();
         s.last_attempt = s.load_started;
-    }
+        s.range
+    };
     let started = Instant::now();
-    let result: anyhow::Result<(Vec<Candle>, Option<u64>)> = if is_1s {
-        client
+    let result: anyhow::Result<(Vec<Candle>, Option<u64>)> = match range {
+        // History range: the requested window is fetched instead of the live tail
+        Some((start_ms, end_ms)) => client
+            .klines_range(
+                pair,
+                TIMEFRAMES[tf].interval.unwrap_or_default(),
+                start_ms,
+                end_ms,
+                TIMEFRAMES[tf].ms,
+            )
+            .map(|candles| (candles, None)),
+        None if is_1s => client
             .agg_trades_since(pair, now_ms() - SEC1_LOOKBACK_MS)
             .map(|trades| {
                 let mut fresh = Series::default();
                 apply_trades(&mut fresh, &trades, now_ms(), SERIES_CAP);
                 (fresh.candles, fresh.last_id)
-            })
-    } else {
-        client
+            }),
+        None => client
             .klines(
                 pair,
                 TIMEFRAMES[tf].interval.unwrap_or_default(),
                 HISTORY_LEN,
             )
-            .map(|candles| (candles, None))
+            .map(|candles| (candles, None)),
     };
     let took_ms = started.elapsed().as_millis() as u64;
 
@@ -191,11 +208,29 @@ fn load_series(state: &State, client: &Client, pair: &str, tf: usize) {
         let s = app.series_mut_by_pair(pair, tf);
         s.loading = false;
         match result {
+            Ok((candles, _)) if range.is_some() => {
+                s.error = None;
+                s.last_id = None;
+                if candles.is_empty() {
+                    // No candles in these dates (pre-listing or future): back to live data
+                    s.range = None;
+                    s.loaded = false;
+                    s.last_attempt = 0;
+                    Some(t!("No candles in this date range; back to live data").to_string())
+                } else {
+                    // The range replaces the whole series; the live stream does not write to it
+                    s.loaded = true;
+                    s.fetched_at = now_ms();
+                    s.candles = candles;
+                    None
+                }
+            }
             Ok((candles, last_id)) => {
                 s.error = None;
                 s.loaded = true;
                 s.fetched_at = now_ms();
-                // Daha eski mumlar yüklenmişse onları koruyup taze mumları sonuna ekle
+                // If older candles are already loaded, keep them and append the fresh ones at
+                // the end
                 if !is_1s
                     && !candles.is_empty()
                     && !s.candles.is_empty()
@@ -217,7 +252,7 @@ fn load_series(state: &State, client: &Client, pair: &str, tf: usize) {
             Err(e) => {
                 let reason = crate::binance::short_error(&e);
                 s.error = Some(reason.clone());
-                Some(format!("Veri alınamadı: {reason}"))
+                Some(t!("Could not fetch data: {}", reason))
             }
         }
     };
@@ -226,9 +261,20 @@ fn load_series(state: &State, client: &Client, pair: &str, tf: usize) {
             app.data_ok();
             app.latency_ms.get_or_insert(took_ms);
         }
-        Some(text) if is_current => app.data_fail(text),
-        Some(text) => app.last_error = Some((text, now_ms())),
+        Some(text) if is_current => {
+            app.view.fit_pending = false;
+            app.data_fail(text);
+        }
+        Some(text) => {
+            app.view.fit_pending = false;
+            app.last_error = Some((text, now_ms()));
+        }
     }
+}
+
+/// Delay after the failed attempt number `attempt`: starts at 2 seconds, saturates at 60 seconds.
+fn retry_delay(attempt: u32) -> Duration {
+    Duration::from_secs(2u64.saturating_pow(attempt.min(6))).min(Duration::from_secs(60))
 }
 
 fn history_loop(state: &Arc<State>) {
@@ -238,6 +284,8 @@ fn history_loop(state: &Arc<State>) {
     let mut resynced: HashSet<(String, usize)> = HashSet::new();
     let mut clock_synced = false;
     let mut catalog_loaded = false;
+    let mut catalog_failures: u32 = 0;
+    let mut catalog_retry_at = Instant::now();
 
     loop {
         std::thread::sleep(Duration::from_millis(120));
@@ -277,13 +325,13 @@ fn history_loop(state: &Arc<State>) {
         };
         let epoch = state.epoch();
 
-        // 0) Sınırsız geçmiş kaydırma: daha eski mum dilimi çek
+        // 0) Unlimited history panning: fetch an older candle slice
         if want_older && primary.1 != TF_1S {
             load_older(state, &client, &primary.0, primary.1);
             continue;
         }
 
-        // 1) Seçili (ve bölünmüş / MTF) seri
+        // 1) The selected (and split / MTF) series
         let needed_primary =
             generation != seen_gen || needs_load(&state.lock(), &primary.0, primary.1);
         if needed_primary {
@@ -299,17 +347,23 @@ fn history_loop(state: &Arc<State>) {
             continue;
         }
 
-        // 1b) Katalog (522+ USDT-M sürekli sözleşme)
-        if !catalog_loaded {
-            if let Ok(cat) = client.exchange_info()
-                && !cat.is_empty()
-            {
-                state.lock().set_catalog(cat);
+        // 1b) Catalog (522+ USDT-M perpetual contracts). A failed attempt is retried with backoff;
+        // otherwise a single network glitch at startup would confine the search to the built-in
+        // list for the whole session.
+        if !catalog_loaded && Instant::now() >= catalog_retry_at {
+            match client.exchange_info() {
+                Ok(cat) if !cat.is_empty() => {
+                    state.lock().set_catalog(cat);
+                    catalog_loaded = true;
+                }
+                _ => {
+                    catalog_failures = catalog_failures.saturating_add(1);
+                    catalog_retry_at = Instant::now() + retry_delay(catalog_failures);
+                }
             }
-            catalog_loaded = true;
         }
 
-        // 2) WS yeniden bağlandı: tazele
+        // 2) The WS reconnected: refresh
         if epoch != seen_epoch {
             if resync_epoch != epoch {
                 resync_epoch = epoch;
@@ -327,7 +381,7 @@ fn history_loop(state: &Arc<State>) {
             continue;
         }
 
-        // 3) Ön yükleme
+        // 3) Preloading
         let pick = {
             let app = state.lock();
             preload_order(&app).into_iter().find(|(p, t)| {
@@ -349,7 +403,7 @@ fn pick_resync(app: &App, done: &HashSet<(String, usize)>) -> Option<(String, us
     let rank = |k: &(String, usize)| order.iter().position(|o| o == k).unwrap_or(usize::MAX);
     app.series
         .iter()
-        .filter(|(k, s)| k.1 != TF_1S && s.loaded && !done.contains(*k))
+        .filter(|(k, s)| k.1 != TF_1S && s.loaded && s.range.is_none() && !done.contains(*k))
         .map(|(k, _)| k.clone())
         .min_by_key(|k| rank(k))
 }
@@ -367,7 +421,8 @@ fn sync_clock(state: &State, client: &Client) -> bool {
     }
 }
 
-/// Seçili serinin en eski mumundan önceki 500 mumu indirip başa ekler (offset sağ kenara göre sabit kalır).
+/// Downloads the 500 candles preceding the oldest candle of the selected series and prepends them
+/// (the offset stays fixed relative to the right edge).
 fn load_older(state: &State, client: &Client, pair: &str, tf: usize) {
     let oldest_ms = {
         let mut app = state.lock();
@@ -409,11 +464,11 @@ fn load_older(state: &State, client: &Client, pair: &str, tf: usize) {
         }
     };
     if added > 0 {
-        app.toast(Severity::Info, format!("+{added} eski mum yüklendi"));
+        app.toast(Severity::Info, t!("+{} older candle{:p} loaded", added));
     }
 }
 
-// ---- REST temel verisi --------------------------------------------------------------
+// ---- REST base data -----------------------------------------------------------------
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Plan {
@@ -427,18 +482,19 @@ struct Plan {
     exchanges: Option<String>,
     scanner: bool,
     trades_1s: Option<String>,
-    /// Top Trader L/S + Taker alış/satış akışı (aynı zamanlayıcıyı paylaşır)
+    /// Top Trader L/S + taker buy/sell flow (shares the same timer)
     extra: Option<String>,
-    /// `(pair, period)` — yalnızca OI alt bölmesi açıkken
+    /// `(pair, period)` — only while the OI sub-pane is open
     oi_hist: Option<(String, String)>,
     funding_hist: Option<String>,
-    /// Derinlik grafiği için geniş emir defteri — yalnızca pencere açıkken
+    /// Wide order book for the depth chart — only while the window is open
     depth: Option<String>,
-    /// Salt-okunur gerçek hesap — anahtar tanımlıysa ve Portföy açıkken
+    /// Read-only real account — when a key is defined and the Portfolio is open
     account: bool,
 }
 
-/// Radar açıkken tarayıcı ne kadar sık tazelensin (anlık görüntüler arası hareket ölçülür)
+/// How often the scanner refreshes while the radar is open (movement between snapshots is
+/// measured)
 const RADAR_SCAN_MS: i64 = 8_000;
 const SCAN_OPEN_MS: i64 = 25_000;
 const EXTRA_REFRESH_MS: i64 = 60_000;
@@ -446,18 +502,22 @@ const HIST_REFRESH_MS: i64 = 30_000;
 const FUNDING_HIST_MS: i64 = 600_000;
 const DEPTH_MS: i64 = 5_000;
 const ACCOUNT_MS: i64 = 15_000;
-/// Veri eksikse ya da son istek başarısızsa ne kadar süre sonra yeniden denensin
+/// How long to wait before retrying when data is missing or the last request failed
 const RETRY_DELAY_MS: i64 = 15_000;
 
-/// Hesap sorgusu hatasını kullanıcıya kısa ve anlaşılır bir nedene çevirür.
+/// Candles of symbols that received no trades for longer than this span are fed from the REST
+/// price summary.
+const REST_FEED_STALE_MS: i64 = 3_000;
+
+/// Converts an account query error into a short, understandable reason for the user.
 fn account_error(err: &anyhow::Error) -> String {
     let text = err.to_string();
     if text.contains("HTTP 401") || text.contains("HTTP 403") {
-        "anahtar reddedildi (yetki ya da IP kısıtı olabilir)".to_string()
+        t!("key rejected (permissions or IP restriction)").to_string()
     } else if text.contains("HTTP 400") {
-        "istek parametresi/imza kabul edilmedi".to_string()
+        t!("request parameters/signature rejected").to_string()
     } else if text.contains("HTTP 429") || text.contains("HTTP 418") {
-        "oran sınırı aşıldı — bir süre bekleyin".to_string()
+        t!("rate limit exceeded — wait a while").to_string()
     } else {
         crate::binance::describe(&text)
     }
@@ -467,7 +527,8 @@ fn plan(app: &App, tick: u64) -> Plan {
     plan_with(app, tick, crate::binance::api_keys().is_some())
 }
 
-/// `keys`: salt-okunur hesap anahtarları tanımlı mı (testlerde ortam değişkeninden bağımsız sınanır)
+/// `keys`: whether read-only account keys are defined (checked in tests independently of the
+/// environment variable)
 fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
     let now = now_ms();
     let online = app.ws_online;
@@ -514,13 +575,13 @@ fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
         Vec::new()
     };
 
-    // Spot fiyat (Basis): 10 saniyede bir ya da eksikse
+    // Spot price (Basis): every 10 seconds, or when missing
     let spot_missing = app.meta[sel].spot_price.is_none();
     let spot = (tick == 1 || tick.is_multiple_of(10) || (spot_missing && tick % 5 == 2))
         .then(|| sel_pair.clone());
 
-    // Tarayıcı / Isı Haritası: pencere açıksa veya yenileme istendiyse.
-    // Anomali Radarı ardışık anlık görüntüleri karşılaştırdığı için daha sık tazeler.
+    // Scanner / Heatmap: when the window is open or a refresh was requested.
+    // The Anomaly Radar refreshes more often because it compares consecutive snapshots.
     let radar_open = matches!(app.modal, Modal::Radar { .. });
     let scan_open = matches!(
         app.modal,
@@ -534,13 +595,14 @@ fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
         };
     let scanner = app.scanner_requested || ((scan_open || radar_open) && scan_stale);
 
-    // Çoklu borsa (Bybit / OKX): pencere açıksa veya istendiyse
+    // Multi-exchange (Bybit / OKX): when the window is open or on request
     let ex_open = matches!(app.modal, Modal::Exchanges);
     let exchanges = (app.exchanges_requested
         || (ex_open && now - app.meta[sel].exchanges.updated > 15_000))
         .then(|| sel_pair.clone());
 
-    // Top Trader L/S ve Taker akışı: eksikse 15 saniyede bir dene, doluysa dakikada bir tazele
+    // Top Trader L/S and taker flow: try every 15 seconds when missing, refresh every minute
+    // when full
     let m = &app.meta[sel];
     let extra_age = now.saturating_sub(m.extra_updated);
     let extra_missing = m.top_long_ratio.is_none() || m.taker_buy_sell.is_none();
@@ -549,7 +611,8 @@ fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
         || extra_age >= EXTRA_REFRESH_MS)
         .then(|| sel_pair.clone());
 
-    // OI geçmişi yalnızca alt bölme görünürken; periyot değişince ya da veri yoksa yeniden çekilir
+    // OI history only while the sub-pane is visible; refetched when the period changes or the
+    // data is missing
     let oi_period = app.oi_hist_period();
     let hist_age = now.saturating_sub(m.hist_updated);
     let oi_needs = m.oi_hist.is_empty() || m.oi_hist_period != oi_period;
@@ -559,7 +622,8 @@ fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
             || hist_age >= HIST_REFRESH_MS))
         .then(|| (sel_pair.clone(), oi_period.to_string()));
 
-    // Fonlama geçmişi: pencere açıkken; veri yoksa 15 saniyede bir, varsa 10 dakikada bir
+    // Funding history: while the window is open; every 15 seconds without data, every 10 minutes
+    // with data
     let funding_open = matches!(app.modal, Modal::FundingHist);
     let fh_age = now.saturating_sub(m.funding_hist_updated);
     let funding_hist = (funding_open
@@ -568,13 +632,13 @@ fn plan_with(app: &App, tick: u64, keys: bool) -> Plan {
             || fh_age >= FUNDING_HIST_MS))
         .then(|| sel_pair.clone());
 
-    // Derinlik grafiği: pencere açıkken 5 saniyede bir
+    // Depth chart: every 5 seconds while the window is open
     let depth_open = matches!(app.modal, Modal::DepthChart);
     let depth = (app.depth_requested || (depth_open && now - app.depth_chart.updated > DEPTH_MS))
         .then(|| sel_pair.clone());
 
-    // Salt-okunur hesap: anahtar tanımlı ve Portföy açıkken 15 saniyede bir.
-    // Bir kez hata aldıysa otomatik yeniden denemez; açıkça istenince dener.
+    // Read-only account: every 15 seconds while a key is defined and the Portfolio is open.
+    // After one error it is not retried automatically; it tries when explicitly requested.
     let portfolio_open = matches!(app.modal, Modal::Portfolio { .. });
     let account_ok = app.live_account.as_ref().is_none_or(|a| a.error.is_none());
     let account_age = now.saturating_sub(app.live_account.as_ref().map_or(0, |a| a.updated));
@@ -613,11 +677,17 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
                 let mut app = state.lock();
                 if let Some(i) = app.symbol_index(&pair) {
                     app.apply_ticker(i, t);
-                    app.feed_price(i, price);
+                    // The REST summary can lag seconds behind the last stream trade; writing that
+                    // price into the candles while fresh trades exist pulls the last candle back.
+                    // Candles are fed from REST only while the stream is down or the symbol has
+                    // gone without trades.
+                    if app.rest_feed_needed(i, REST_FEED_STALE_MS) {
+                        app.feed_price(i, price);
+                    }
                 }
             }
-            Err(e) => state.lock().data_fail(format!(
-                "Fiyat özeti alınamadı: {}",
+            Err(e) => state.lock().data_fail(t!(
+                "Could not fetch ticker: {}",
                 crate::binance::describe(&e.to_string())
             )),
         }
@@ -630,8 +700,8 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
                     app.set_book(i, bids, asks);
                 }
             }
-            Err(e) => state.lock().data_fail(format!(
-                "Emir defteri alınamadı: {}",
+            Err(e) => state.lock().data_fail(t!(
+                "Could not fetch order book: {}",
                 crate::binance::describe(&e.to_string())
             )),
         }
@@ -652,8 +722,8 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
                     app.set_mark(i, mark, rate, next);
                 }
             }
-            Err(e) => state.lock().data_fail(format!(
-                "Fonlama alınamadı: {}",
+            Err(e) => state.lock().data_fail(t!(
+                "Could not fetch funding: {}",
                 crate::binance::describe(&e.to_string())
             )),
         }
@@ -702,8 +772,8 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
             Err(e) => {
                 let mut app = state.lock();
                 app.scanner_requested = false;
-                app.data_fail(format!(
-                    "Tarayıcı verisi alınamadı: {}",
+                app.data_fail(t!(
+                    "Could not fetch scanner data: {}",
                     crate::binance::describe(&e.to_string())
                 ));
             }
@@ -754,8 +824,8 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
                 app.depth_chart.updated = now_ms();
                 app.toast(
                     Severity::Error,
-                    format!(
-                        "Derinlik verisi alınamadı: {}",
+                    t!(
+                        "Could not fetch depth: {}",
                         crate::binance::describe(&e.to_string())
                     ),
                 );
@@ -770,7 +840,10 @@ fn poll_once(state: &State, client: &Client, tick: u64) {
                     let reason = account_error(&e);
                     let mut app = state.lock();
                     app.fail_live_account(reason.clone());
-                    app.toast(Severity::Error, format!("Gerçek hesap okunamadı: {reason}"));
+                    app.toast(
+                        Severity::Error,
+                        t!("Could not read live account: {}", reason),
+                    );
                 }
             },
             None => state.lock().account_requested = false,
@@ -825,15 +898,15 @@ fn poll_trades(state: &State, client: &Client, pair: &str) {
             apply_trades(s, &trades, now_ms(), SERIES_CAP);
             app.data_ok();
         }
-        Err(e) => state.lock().data_fail(format!(
-            "İşlemler alınamadı: {}",
+        Err(e) => state.lock().data_fail(t!(
+            "Could not fetch trades: {}",
             crate::binance::describe(&e.to_string())
         )),
     }
 }
 
-// Yük planlayıcı (`plan_with`, `preload_order`) ve tazeleme pencereleri özel dahili ayrıntılardır;
-// bu yüzden testleri koda bitişik kalır. Genel API testleri için `tests/` altına bakın.
+// The load planner (`plan_with`, `preload_order`) and the refresh windows are private internals;
+// that is why their tests stay next to the code. For public API tests see under `tests/`.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -900,39 +973,40 @@ mod tests {
     fn plan_gates_new_streams_on_their_windows() {
         let mut app = wired_app();
 
-        // Hiçbir ilgili pencere/alt bölme açık değilken yeni akışların hiçbiri planlanmaz
+        // While no relevant window/sub-pane is open, none of the new streams is scheduled
         let idle = plan_with(&app, 2, false);
         assert!(idle.extra.is_none() && idle.oi_hist.is_none() && idle.funding_hist.is_none());
         assert!(idle.depth.is_none() && !idle.account);
 
-        // Dolu veri yalnızca süre dolsa yeniden çekilir
+        // Fresh data is refetched only once its span has elapsed
         app.meta[0].extra_updated = now_ms() - 1_000;
         assert!(plan_with(&app, 4, false).extra.is_none());
 
-        // OI geçmişi yalnızca OI alt bölmesi seçiliyken
+        // OI history only while the OI sub-pane is selected
         app.view.sub_pane = SubPane::Cvd;
         app.meta[0].oi_hist_period = "1h".into();
         assert!(plan_with(&app, 5, false).oi_hist.is_none());
         app.view.sub_pane = SubPane::Oi;
-        // Periyot uyumsuz ama son deneme taze: geri çekilme aralığı dolmadan istenmez
+        // Period mismatch but the last attempt is fresh: not requested before the backoff interval
+        // elapses
         assert!(plan_with(&app, 6, false).oi_hist.is_none());
         app.meta[0].hist_updated = now_ms() - RETRY_DELAY_MS;
         let due = plan_with(&app, 7, false).oi_hist;
         assert_eq!(
             due.as_ref().map(|(_, p)| p.as_str()),
             Some("5m"),
-            "1m periyodu için 5m OI geçmişi"
+            "5m OI history for the 1m timeframe"
         );
-        // Uyumlu ve taze: yeniden çekilmez
+        // Matching and fresh: not refetched
         app.meta[0].oi_hist_period = "5m".into();
         app.meta[0].hist_updated = now_ms() - 1_000;
         assert!(plan_with(&app, 8, false).oi_hist.is_none());
-        // 30 saniye dolduysa tazelenir
+        // Refreshed once the 30 seconds have elapsed
         app.meta[0].hist_updated = now_ms() - HIST_REFRESH_MS;
         assert!(plan_with(&app, 9, false).oi_hist.is_some());
         app.view.sub_pane = SubPane::None;
 
-        // Derinlik ve fonlama geçmişi yalnızca kendi pencereleri açıkken
+        // Depth and funding history only while their own windows are open
         app.modal = Modal::DepthChart;
         app.depth_requested = true;
         assert!(plan_with(&app, 10, false).depth.is_some());
@@ -945,7 +1019,7 @@ mod tests {
         assert!(plan_with(&app, 12, false).funding_hist.is_some());
         assert!(
             plan_with(&app, 12, false).scanner,
-            "Piyasa genişliği için tarayıcı da çekilir"
+            "the scanner is fetched for market breadth too"
         );
     }
 
@@ -957,42 +1031,59 @@ mod tests {
         app.meta[0].extra_updated = now_ms() - 60_000;
         assert!(
             plan_with(&app, 20, false).extra.is_some(),
-            "eksik ve deneme eski: çekilir"
+            "missing and the attempt is old: fetched"
         );
 
-        // İstek başarısız oldu → zaman damgası şimdiye ayarlandı: 15 saniye dolana kadar istenmez
+        // The request failed → the timestamp was set to now: not requested until 15 seconds pass
         app.meta[0].extra_updated = now_ms() - 5_000;
         assert!(
             plan_with(&app, 21, false).extra.is_none(),
-            "başarısızlıkta her turda istenmez"
+            "not requested on every round after a failure"
         );
         app.meta[0].extra_updated = now_ms() - RETRY_DELAY_MS;
         assert!(
             plan_with(&app, 22, false).extra.is_some(),
-            "geri çekilme aralığı dolunca yeniden denir"
+            "retried once the backoff interval has passed"
         );
 
-        // Açıkça istendiğinde (r tuşu) aralık beklenmez
+        // When explicitly requested (the r key) the interval is not awaited
         app.meta[0].extra_updated = now_ms();
         app.extra_meta_requested = true;
         assert!(plan_with(&app, 23, false).extra.is_some());
     }
 
     #[test]
+    fn range_series_is_never_refreshed_or_resynced() {
+        let mut app = App::new();
+        let pair = app.info().pair.clone();
+        let s = app.series_mut_by_pair(&pair, TF_1M);
+        s.loaded = true;
+        // A very old fetch: a live series would be refreshed because of this
+        s.fetched_at = 0;
+        s.range = Some((1_000, 2_000));
+        assert!(!needs_load(&app, &pair, TF_1M));
+        assert!(pick_resync(&app, &HashSet::new()).is_none());
+
+        // Once the range is closed the series returns to the normal flow
+        app.series_mut_by_pair(&pair, TF_1M).range = None;
+        assert!(needs_load(&app, &pair, TF_1M));
+    }
+
+    #[test]
     fn plan_schedules_read_only_account_only_with_keys_and_portfolio() {
         let mut app = wired_app();
 
-        // Anahtar yokken Portföy açık olsa da hesap sorgusu yapılmaz
+        // Without a key no account query is made, even with the Portfolio open
         app.modal = Modal::Portfolio { cursor: 0 };
         assert!(!plan_with(&app, 11, false).account);
 
-        // Anahtar var ama Portföy kapalı: yalnızca açıkça istendiyse
+        // Key present but Portfolio closed: only when explicitly requested
         app.modal = Modal::None;
         assert!(!plan_with(&app, 12, true).account);
         app.account_requested = true;
         assert!(plan_with(&app, 13, true).account);
 
-        // Portföy açık + anahtar var + veri 15 saniyeden eski
+        // Portfolio open + key present + data older than 15 seconds
         app.account_requested = false;
         app.modal = Modal::Portfolio { cursor: 0 };
         assert!(plan_with(&app, 14, true).account);
@@ -1002,10 +1093,10 @@ mod tests {
         });
         assert!(
             !plan_with(&app, 15, true).account,
-            "taze hesap yeniden çekilmez"
+            "a fresh account is not fetched again"
         );
 
-        // Bir kez hata aldıysa otomatik denemez; açıkça istenirse dener
+        // After one error it does not try automatically; it tries when explicitly requested
         app.live_account.as_mut().unwrap().updated = now_ms() - 60_000;
         app.live_account.as_mut().unwrap().error = Some("x".into());
         assert!(!plan_with(&app, 16, true).account);

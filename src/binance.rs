@@ -1,4 +1,4 @@
-//! Binance USDT-M Futures REST istemcisi ve mum/işlem yardımcıları.
+//! Binance USDT-M Futures REST client and candle/trade helpers.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -11,47 +11,50 @@ use crate::app::{
     Candle, FundingPoint, Level, Liquidation, LiveAccount, LivePosition, OiPoint, ScannerRow,
     Series, Side, SymbolInfo, Ticker,
 };
+use crate::num::is_pos_finite;
+use crate::t;
 
-/// Binance USDT-M futures REST istemcisi. API anahtarı ve secret barındırabildiğinden `Debug` çıktısı
-/// alanları göstermez.
+/// Binance USDT-M futures REST client. Since it may hold an API key and secret, its `Debug` output
+/// does not show fields.
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::blocking::Client,
 }
 
-// Anahtar/secret hiçbir günlüğe sızmasın: `Debug` çıktısı alanları göstermez.
+// The key/secret must never leak into any log: the `Debug` output does not show fields.
 impl fmt::Debug for Client {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Client").finish_non_exhaustive()
     }
 }
 
-/// Akıştan ya da REST'ten gelen tek bir işlem.
+/// A single trade coming from the stream or from REST.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trade {
-    /// İşlem kimliği
+    /// Trade ID
     pub id: u64,
-    /// İşlem fiyatı
+    /// Trade price
     pub price: f64,
-    /// Baz varlık miktarı
+    /// Base asset quantity
     pub qty: f64,
-    /// USDT tutarı
+    /// USDT amount
     pub quote_qty: f64,
-    /// İşlem zamanı (Unix ms)
+    /// Trade time (Unix ms)
     pub ts: i64,
-    /// Agresör taraf satıcı mı (alıcı emri açıklayan taraf)
+    /// Whether the aggressor side is the seller (the buyer order was the maker side)
     pub sell: bool,
 }
 
-/// Hata metnini kullanıcıya gösterilecek kısa bir nedene çevirir. Ham ağ hataları
+/// Converts an error text into a short reason to show to the user. Raw network errors
 /// ("error sending request for url (...): client error (Connect): tcp connect error:
-/// Connection refused (os error 61)") ekrana sığmaz; asıl bilgi en sondadır.
+/// Connection refused (os error 61)") do not fit on screen; the real information is at the end.
 #[must_use]
 pub fn describe(text: &str) -> String {
     let low = text.to_lowercase();
 
-    // HTTP durum kodu: "HTTP status client error (429 Too Many Requests)" ya da "HTTP error: 403 Forbidden".
-    // Yalnızca metinde "http" geçiyorsa aranır; yoksa herhangi bir sayı kod sanılır.
+    // HTTP status code: "HTTP status client error (429 Too Many Requests)" or "HTTP error: 403
+    // Forbidden". Searched only if the text contains "http"; otherwise any number is assumed to
+    // be a code.
     let digits: Vec<char> = low.chars().collect();
     if low.contains("http") {
         for i in 0..digits.len() {
@@ -60,12 +63,12 @@ pub fn describe(text: &str) -> String {
                 if code.len() == 3 && !digits.get(i + 3).is_some_and(char::is_ascii_digit) {
                     let code: u16 = code.parse().unwrap_or(0);
                     return match code {
-                        418 | 429 => format!("istek sınırı aşıldı (HTTP {code})"),
+                        418 | 429 => t!("rate limit exceeded (HTTP {})", code),
                         403 | 451 | 471 => {
-                            format!("erişim engellendi (HTTP {code}); bölge kısıtı olabilir")
+                            t!("access denied (HTTP {}); possible region restriction", code)
                         }
-                        400..=499 => format!("borsa isteği reddetti (HTTP {code})"),
-                        500..=599 => format!("borsa tarafında hata (HTTP {code})"),
+                        400..=499 => t!("exchange rejected the request (HTTP {})", code),
+                        500..=599 => t!("exchange-side error (HTTP {})", code),
                         _ => break,
                     };
                 }
@@ -74,24 +77,24 @@ pub fn describe(text: &str) -> String {
     }
 
     let reason = if low.contains("connection refused") || low.contains("unable to connect") {
-        "bağlantı reddedildi"
+        t!("connection refused")
     } else if low.contains("timed out") || low.contains("timeout") {
-        "zaman aşımı"
+        t!("timed out")
     } else if low.contains("dns")
         || low.contains("lookup")
         || low.contains("resolve")
         || low.contains("name or service")
     {
-        "alan adı çözümlenemedi"
+        t!("could not resolve hostname")
     } else if low.contains("certificate") || low.contains("tls") || low.contains("ssl") {
-        "sertifika/TLS hatası"
+        t!("certificate/TLS error")
     } else if low.contains("connection reset")
         || low.contains("broken pipe")
         || low.contains("connection closed")
     {
-        "bağlantı kesildi"
+        t!("connection lost")
     } else if low.contains("network is unreachable") || low.contains("no route to host") {
-        "ağa erişilemedi"
+        t!("network unreachable")
     } else {
         return truncate(text, 56);
     };
@@ -107,7 +110,7 @@ fn truncate(text: &str, max: usize) -> String {
     out
 }
 
-/// Hata zincirini "en dış bağlam: en iç neden" biçiminde kısaca yazar
+/// Writes the error chain briefly as "outermost context: innermost cause"
 #[must_use]
 pub fn short_error(err: &anyhow::Error) -> String {
     let parts: Vec<String> = err.chain().map(std::string::ToString::to_string).collect();
@@ -128,7 +131,7 @@ fn spot_base_url() -> String {
     std::env::var("BINANCE_SPOT_BASE").unwrap_or_else(|_| "https://api.binance.com".to_string())
 }
 
-/// Salt-okunur hesap anahtarları (ikisi de doluysa). Yalnızca ortam değişkeninden okunur.
+/// Read-only account keys (when both are non-empty). Read only from environment variables.
 #[must_use]
 pub fn api_keys() -> Option<(String, String)> {
     let key = std::env::var("TUI_BTC_API_KEY")
@@ -140,10 +143,11 @@ pub fn api_keys() -> Option<(String, String)> {
     Some((key.trim().to_string(), secret.trim().to_string()))
 }
 
-// ---- HMAC-SHA256 (imzalı salt-okunur istekler için, bağımlılıksız uygulama) -------------------
+// ---- HMAC-SHA256 (dependency-free implementation for signed read-only requests) --------------
 
-/// SHA-256 yuvarlama sabitleri (FIPS 180-4): ilk 64 asal sayının küp kökünün kesirli kısmının
-/// ilk 32 biti. Standart tablolardaki gösterim korunur; okunabilirlik için ayırıcı eklenmez.
+/// SHA-256 round constants (FIPS 180-4): the first 32 bits of the fractional part of the cube
+/// roots of the first 64 primes. The notation of the standard tables is kept; no separator is
+/// added for readability.
 #[allow(clippy::unreadable_literal)]
 const K256: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -156,7 +160,7 @@ const K256: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-/// SHA-256 özeti (FIPS 180-4). İmzalı salt-okunur istekler için, harici bağımlılık olmadan.
+/// SHA-256 digest (FIPS 180-4). For signed read-only requests, with no external dependency.
 ///
 /// # Examples
 ///
@@ -165,7 +169,7 @@ const K256: [u32; 64] = [
 /// assert!(d.starts_with(&[0xba, 0x78, 0x16, 0xbf]));
 /// assert!(d.ends_with(&[0xff, 0x61, 0xf2, 0x00, 0x15, 0xad]));
 /// ```
-// Başlangıç vektörü standart tablolardaki gösterimiyle yazılır; ayırıcı eklenmez
+// The initial vector is written in the notation of the standard tables; no separator is added
 #[allow(clippy::unreadable_literal)]
 #[must_use]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
@@ -255,13 +259,14 @@ pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     sha256(&outer)
 }
 
-// Yineleyici zinciri okunaklı ve çıktı zaten yeni bir `String`; verimlilik farkı önemsiz
+// The iterator chain is readable and the output is already a fresh `String`; the efficiency
+// difference is negligible
 #[allow(clippy::format_collect)]
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// JSON değerini sayıya çevirir; borsa sayıları çoğunlukla metin olarak gönderir.
+/// Converts a JSON value into a number; the exchange mostly sends numbers as text.
 #[must_use]
 pub fn num(v: &Value) -> Option<f64> {
     match v {
@@ -271,17 +276,22 @@ pub fn num(v: &Value) -> Option<f64> {
     }
 }
 
-/// `key` alanını döndürür; `null` olanları yok sayar
+/// Returns the `key` field; ignores those that are `null`
 pub fn field<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     v.get(key).filter(|x| !x.is_null())
 }
 
-/// İşlem kaydı. WS `aggTrade` kimliği `a`, ham `trade` kimliği `t` altında gelir;
-/// REST aggTrades `a` kullanır.
+/// Trade record. The WS `aggTrade` id arrives under `a`, the raw `trade` id under `t`;
+/// REST aggTrades uses `a`.
+///
+/// Binance's trade stream occasionally sends a placeholder `trade` event with zero price and
+/// quantity and order type `NA`. This is not a trade: a record whose price and quantity are not
+/// positive returns `None`. Otherwise the low and close of the last candle were being reset to
+/// zero and the chart drew a giant spike down to zero.
 #[must_use]
 pub fn parse_trade(t: &Value) -> Option<Trade> {
-    let price = num(field(t, "p")?)?;
-    let qty = num(field(t, "q")?)?;
+    let price = num(field(t, "p")?).filter(|p| is_pos_finite(*p))?;
+    let qty = num(field(t, "q")?).filter(|q| is_pos_finite(*q))?;
     Some(Trade {
         id: field(t, "a").or_else(|| field(t, "t"))?.as_u64()?,
         price,
@@ -292,7 +302,7 @@ pub fn parse_trade(t: &Value) -> Option<Trade> {
     })
 }
 
-/// `[["fiyat","miktar"], ...]` biçimindeki emir defteri seviyeleri
+/// Order book levels in the `[["price","qty"], ...]` format
 #[must_use]
 pub fn parse_levels(v: &Value) -> Option<Vec<Level>> {
     let arr = v.as_array()?;
@@ -309,7 +319,7 @@ pub fn parse_levels(v: &Value) -> Option<Vec<Level>> {
     )
 }
 
-/// WS kline olayındaki `k` nesnesi
+/// The `k` object of a WS kline event
 #[must_use]
 pub fn parse_kline_obj(k: &Value) -> Option<Candle> {
     Some(Candle {
@@ -325,7 +335,8 @@ pub fn parse_kline_obj(k: &Value) -> Option<Candle> {
     })
 }
 
-/// WS zorunlu likidasyon (`forceOrder`) olayı: `{ "e": "forceOrder", "o": { "s", "S", "p", "ap", "q", "T" } }`
+/// WS forced liquidation (`forceOrder`) event:
+/// `{ "e": "forceOrder", "o": { "s", "S", "p", "ap", "q", "T" } }`
 #[must_use]
 pub fn parse_force_order(v: &Value) -> Option<Liquidation> {
     let o = v.get("o").filter(|x| x.is_object()).unwrap_or(v);
@@ -350,7 +361,7 @@ pub fn parse_force_order(v: &Value) -> Option<Liquidation> {
     })
 }
 
-/// `"0.00010"` gibi bir `tickSize` metninden anlamlı ondalık basamak sayısını çıkarır.
+/// Extracts the number of significant decimal digits from a `tickSize` text such as `"0.00010"`.
 #[must_use]
 pub fn decimals_from_tick(tick: &str) -> usize {
     let Some((_, frac)) = tick.trim().split_once('.') else {
@@ -359,7 +370,7 @@ pub fn decimals_from_tick(tick: &str) -> usize {
     frac.trim_end_matches('0').len().min(8)
 }
 
-/// REST klines satırı: `[açılışZ, A, Y, D, K, hacim, kapanışZ, USDT hacim, işlem, takerAlışHacmi]`
+/// REST klines row: `[openT, O, H, L, C, volume, closeT, USDT volume, trades, takerBuyVol]`
 fn parse_kline_row(k: &[Value]) -> Option<Candle> {
     Some(Candle {
         open_time: k.first()?.as_i64()?,
@@ -374,7 +385,8 @@ fn parse_kline_row(k: &[Value]) -> Option<Candle> {
     })
 }
 
-/// İmzalı istek hatası. URL ve imza asla içerilmez: yerine göre durum kodu ya da kısa açıklama.
+/// Signed request error. Never carries the URL or the signature: instead a status code or a
+/// short description, depending on the case.
 #[derive(Debug)]
 enum SignedError {
     Send,
@@ -385,9 +397,9 @@ enum SignedError {
 impl std::fmt::Display for SignedError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Send => f.write_str("istek gönderilemedi"),
+            Self::Send => f.write_str(t!("request could not be sent")),
             Self::Status(code) => write!(f, "HTTP {code}"),
-            Self::Decode => f.write_str("yanıt çözümlenemedi"),
+            Self::Decode => f.write_str(t!("could not decode response")),
         }
     }
 }
@@ -398,13 +410,13 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// HTTP istemcisi oluşturulamazsa (rustls yapılandırması ya da zaman aşımı ayarı geçersizse).
+    /// If the HTTP client cannot be created (invalid rustls configuration or timeout setting).
     pub fn new() -> Result<Self> {
         let http = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
             .user_agent(format!("tui-btc/{}", crate::VERSION))
             .build()
-            .context("HTTP istemcisi oluşturulamadı")?;
+            .context(t!("could not build HTTP client"))?;
         Ok(Self { http })
     }
 
@@ -415,17 +427,18 @@ impl Client {
             .get(&url)
             .query(params)
             .send()
-            .context("istek gönderilemedi")?;
+            .context(t!("request could not be sent"))?;
         let resp = resp
             .error_for_status()
-            .with_context(|| format!("HTTP hatası ({path})"))?;
-        resp.json::<T>().context("yanıt çözümlenemedi")
+            .with_context(|| t!("HTTP error ({})", path))?;
+        resp.json::<T>().context(t!("could not decode response"))
     }
 
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn klines(&self, pair: &str, interval: &str, limit: usize) -> Result<Vec<Candle>> {
         let raw: Vec<Vec<Value>> = self.get_json(
             "/fapi/v1/klines",
@@ -436,15 +449,16 @@ impl Client {
             ],
         )?;
         raw.iter()
-            .map(|k| parse_kline_row(k).ok_or_else(|| anyhow!("kline verisi hatalı")))
+            .map(|k| parse_kline_row(k).ok_or_else(|| anyhow!(t!("invalid kline data"))))
             .collect()
     }
 
-    /// Belirli bir zamandan önceki eski mumları çeker (sınırsız geçmiş kaydırma için)
+    /// Fetches older candles before a given time (for unlimited history panning)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn klines_before(
         &self,
         pair: &str,
@@ -462,19 +476,45 @@ impl Client {
             ],
         )?;
         raw.iter()
-            .map(|k| parse_kline_row(k).ok_or_else(|| anyhow!("kline verisi hatalı")))
+            .map(|k| parse_kline_row(k).ok_or_else(|| anyhow!(t!("invalid kline data"))))
             .collect()
+    }
+
+    /// Fetches candles intersecting the `start_ms..=end_ms` range (for jumping to a date range):
+    /// pages back from the last candle until the whole range or the series fit limit is filled.
+    ///
+    /// # Errors
+    ///
+    /// If any page request cannot be sent (network error or timeout), Binance returns an error
+    /// code, or the response cannot be parsed in the expected format.
+    pub fn klines_range(
+        &self,
+        pair: &str,
+        interval: &str,
+        start_ms: i64,
+        end_ms: i64,
+        period_ms: i64,
+    ) -> Result<Vec<Candle>> {
+        let mut fetch = |end: i64| self.klines_before(pair, interval, end, KLINE_PAGE);
+        collect_range(
+            &mut fetch,
+            start_ms,
+            end_ms,
+            period_ms,
+            crate::app::KLINE_CAP,
+        )
     }
 
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn ticker24h(&self, pair: &str) -> Result<Ticker> {
         let v: Value = self.get_json("/fapi/v1/ticker/24hr", &[("symbol", pair.to_string())])?;
         let f = |k: &str| field(&v, k).and_then(num);
         Ok(Ticker {
-            price: f("lastPrice").ok_or_else(|| anyhow!("lastPrice yok"))?,
+            price: f("lastPrice").ok_or_else(|| anyhow!(t!("missing lastPrice")))?,
             chg: f("priceChange").unwrap_or(0.0),
             chg_pct: f("priceChangePercent").unwrap_or(0.0),
             open: f("openPrice").unwrap_or(0.0),
@@ -490,24 +530,26 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn depth(&self, pair: &str, limit: usize) -> Result<(Vec<Level>, Vec<Level>)> {
         let v: Value = self.get_json(
             "/fapi/v1/depth",
             &[("symbol", pair.to_string()), ("limit", limit.to_string())],
         )?;
-        let bids = parse_levels(field(&v, "bids").ok_or_else(|| anyhow!("bids yok"))?)
-            .ok_or_else(|| anyhow!("bids hatalı"))?;
-        let asks = parse_levels(field(&v, "asks").ok_or_else(|| anyhow!("asks yok"))?)
-            .ok_or_else(|| anyhow!("asks hatalı"))?;
+        let bids = parse_levels(field(&v, "bids").ok_or_else(|| anyhow!(t!("missing bids")))?)
+            .ok_or_else(|| anyhow!(t!("invalid bids")))?;
+        let asks = parse_levels(field(&v, "asks").ok_or_else(|| anyhow!(t!("missing asks")))?)
+            .ok_or_else(|| anyhow!(t!("invalid asks")))?;
         Ok((bids, asks))
     }
 
-    /// En son işlemler (eski → yeni sıralı)
+    /// Most recent trades (sorted old → new)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn recent_trades(&self, pair: &str, limit: usize) -> Result<Vec<Trade>> {
         let raw: Vec<Value> = self.get_json(
             "/fapi/v1/aggTrades",
@@ -516,11 +558,12 @@ impl Client {
         Ok(raw.iter().filter_map(parse_trade).collect())
     }
 
-    /// Verilen kimlikten sonraki işlemler
+    /// Trades after the given ID
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn agg_trades_from(&self, pair: &str, from_id: u64) -> Result<Vec<Trade>> {
         let raw: Vec<Value> = self.get_json(
             "/fapi/v1/aggTrades",
@@ -533,11 +576,12 @@ impl Client {
         Ok(raw.iter().filter_map(parse_trade).collect())
     }
 
-    /// Verilen zamandan bugüne kadarki işlemleri (en fazla ~11 sayfa) çeker.
+    /// Fetches trades from the given time up to now (at most ~11 pages).
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn agg_trades_since(&self, pair: &str, start_ms: i64) -> Result<Vec<Trade>> {
         let raw: Vec<Value> = self.get_json(
             "/fapi/v1/aggTrades",
@@ -567,11 +611,12 @@ impl Client {
         Ok(out)
     }
 
-    /// Mark fiyatı, son fonlama oranı ve sonraki fonlama zamanı
+    /// Mark price, last funding rate and next funding time
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn premium_index(&self, pair: &str) -> Result<(Option<f64>, Option<f64>, Option<i64>)> {
         let v: Value = self.get_json("/fapi/v1/premiumIndex", &[("symbol", pair.to_string())])?;
         Ok((
@@ -584,29 +629,32 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn server_time(&self) -> Result<i64> {
         let v: Value = self.get_json("/fapi/v1/time", &[])?;
         Ok(v.get("serverTime").and_then(Value::as_i64).unwrap_or(0))
     }
 
-    /// Açık pozisyon (baz varlık cinsinden)
+    /// Open interest (in base asset)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn open_interest(&self, pair: &str) -> Result<f64> {
         let v: Value = self.get_json("/fapi/v1/openInterest", &[("symbol", pair.to_string())])?;
         field(&v, "openInterest")
             .and_then(num)
-            .ok_or_else(|| anyhow!("openInterest yok"))
+            .ok_or_else(|| anyhow!(t!("missing openInterest")))
     }
 
-    /// Global hesap Long/Short oranı: `(long_ratio, short_ratio, ls_ratio)`
+    /// Global account Long/Short ratio: `(long_ratio, short_ratio, ls_ratio)`
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn long_short_ratio(&self, pair: &str) -> Result<(f64, f64, f64)> {
         let arr: Vec<Value> = self.get_json(
             "/futures/data/globalLongShortAccountRatio",
@@ -616,24 +664,25 @@ impl Client {
                 ("limit", "1".to_string()),
             ],
         )?;
-        let row = arr.last().ok_or_else(|| anyhow!("L/S verisi boş"))?;
+        let row = arr.last().ok_or_else(|| anyhow!(t!("empty L/S data")))?;
         let long_r = field(row, "longAccount")
             .and_then(num)
-            .ok_or_else(|| anyhow!("longAccount yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing longAccount")))?;
         let short_r = field(row, "shortAccount")
             .and_then(num)
-            .ok_or_else(|| anyhow!("shortAccount yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing shortAccount")))?;
         let ratio = field(row, "longShortRatio")
             .and_then(num)
             .unwrap_or_else(|| if short_r > 0.0 { long_r / short_r } else { 1.0 });
         Ok((long_r, short_r, ratio))
     }
 
-    /// En büyük trader hesaplarının Long/Short pozisyon oranı: `(long, short)`
+    /// Long/Short position ratio of the largest trader accounts: `(long, short)`
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, Binance hata kodu döndürürse, yanıt boşsa ya da beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent, Binance returns an error code, the response is empty, or it
+    /// cannot be parsed in the expected format.
     pub fn top_trader_ratio(&self, pair: &str) -> Result<(f64, f64)> {
         let arr: Vec<Value> = self.get_json(
             "/futures/data/topLongShortPositionRatio",
@@ -643,21 +692,24 @@ impl Client {
                 ("limit", "1".to_string()),
             ],
         )?;
-        let row = arr.last().ok_or_else(|| anyhow!("Top Trader verisi boş"))?;
+        let row = arr
+            .last()
+            .ok_or_else(|| anyhow!(t!("empty Top Trader data")))?;
         let long_r = field(row, "longAccount")
             .and_then(num)
-            .ok_or_else(|| anyhow!("longAccount yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing longAccount")))?;
         let short_r = field(row, "shortAccount")
             .and_then(num)
             .unwrap_or((1.0 - long_r).max(0.0));
         Ok((long_r, short_r))
     }
 
-    /// Pasif tarafı maruz kalan (taker) alış/satış hacmi: `(buyVol, sellVol, buySellRatio)`
+    /// Taker buy/sell volume (orders that hit the passive side): `(buyVol, sellVol, buySellRatio)`
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, Binance hata kodu döndürürse, yanıt boşsa ya da beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent, Binance returns an error code, the response is empty, or it
+    /// cannot be parsed in the expected format.
     pub fn taker_flow(&self, pair: &str) -> Result<(f64, f64, f64)> {
         let arr: Vec<Value> = self.get_json(
             "/futures/data/takerlongshortRatio",
@@ -667,13 +719,13 @@ impl Client {
                 ("limit", "1".to_string()),
             ],
         )?;
-        let row = arr.last().ok_or_else(|| anyhow!("Taker verisi boş"))?;
+        let row = arr.last().ok_or_else(|| anyhow!(t!("empty Taker data")))?;
         let buy_vol = field(row, "buyVol")
             .and_then(num)
-            .ok_or_else(|| anyhow!("buyVol yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing buyVol")))?;
         let sell_vol = field(row, "sellVol")
             .and_then(num)
-            .ok_or_else(|| anyhow!("sellVol yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing sellVol")))?;
         let ratio = field(row, "buySellRatio")
             .and_then(num)
             .unwrap_or(if sell_vol > 0.0 {
@@ -684,11 +736,12 @@ impl Client {
         Ok((buy_vol, sell_vol, ratio))
     }
 
-    /// Tarihsel Açık Pozisyon (OI) serisi. `period`: 5m 15m 30m 1h 2h 4h 6h 12h 1d
+    /// Historical Open Interest (OI) series. `period`: 5m 15m 30m 1h 2h 4h 6h 12h 1d
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, Binance hata kodu döndürürse, yanıt boşsa ya da beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent, Binance returns an error code, the response is empty, or it
+    /// cannot be parsed in the expected format.
     pub fn oi_history(&self, pair: &str, period: &str, limit: usize) -> Result<Vec<OiPoint>> {
         let arr: Vec<Value> = self.get_json(
             "/futures/data/openInterestHist",
@@ -714,11 +767,12 @@ impl Client {
         Ok(out)
     }
 
-    /// Son fonlama oranları (eski → yeni)
+    /// Recent funding rates (old → new)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, Binance hata kodu döndürürse, yanıt boşsa ya da beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent, Binance returns an error code, the response is empty, or it
+    /// cannot be parsed in the expected format.
     pub fn funding_history(&self, pair: &str, limit: usize) -> Result<Vec<FundingPoint>> {
         let arr: Vec<Value> = self.get_json(
             "/fapi/v1/fundingRate",
@@ -737,8 +791,9 @@ impl Client {
         Ok(out)
     }
 
-    /// İmzalı salt-okunur GET isteği (yalnızca hesap sorgusu için kullanılır).
-    /// Hata, URL'yi (ve dolayısıyla imzayı) asla taşımaz: yalnızca durum kodu ya da kısa açıklama.
+    /// Signed read-only GET request (used only for account queries).
+    /// The error never carries the URL (and thus the signature): only a status code or a short
+    /// description.
     fn signed_get<T: DeserializeOwned>(
         &self,
         key: &str,
@@ -761,17 +816,20 @@ impl Client {
         resp.json::<T>().map_err(|_| SignedError::Decode)
     }
 
-    /// Salt-okunur hesap özeti: cüzdan bakiyesi, gerçekleşmemiş `PnL` ve açık vadeli pozisyonlar.
-    /// Yalnızca imzalı GET uç noktalarını çağırır; hiçbir zaman emir göndermez. Anahtarlar yalnızca
-    /// `TUI_BTC_API_KEY` / `TUI_BTC_API_SECRET` ortam değişkenlerinden okunur ve saklanmaz.
+    /// Read-only account snapshot: wallet balance, unrealized `PnL` and open futures positions.
+    /// Calls only signed GET endpoints; never sends orders. The keys are read only from the
+    /// `TUI_BTC_API_KEY` / `TUI_BTC_API_SECRET` environment variables and are not stored.
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse ya da sunucu reddederse (`HTTP 401`: anahtar geçersiz ya da IP kısıtlı, `HTTP 403`: yetki yok, `HTTP 429`: oran sınırı). Hata metni URL ya da imza içermez.
+    /// If the request cannot be sent or the server rejects it (`HTTP 401`: invalid key or
+    /// IP-restricted, `HTTP 403`: unauthorized, `HTTP 429`: rate limit). The error text never
+    /// contains the URL or the signature.
     pub fn account_snapshot(&self, key: &str, secret: &str) -> Result<LiveAccount> {
         let ts = self.server_time().unwrap_or_else(|_| crate::app::now_ms());
-        // En yeni sürümden başlanır; uç nokta yoksa (404) eski sürüme düşülür. Diğer hatalar (anahtar,
-        // oran sınırı, ağ) aynen yükselir: geçici bir hatada istek sayısı ikiye katlanmaz.
+        // Starts from the newest version; falls back to the older one if the endpoint is missing
+        // (404). Other errors (key, rate limit, network) are propagated as-is: a transient failure
+        // must not double the request count.
         let positions: Vec<Value> =
             match self.signed_get::<Vec<Value>>(key, secret, "/fapi/v3/positionRisk", ts) {
                 Err(SignedError::Status(404)) => {
@@ -816,8 +874,9 @@ impl Client {
                 pnl,
             });
         }
-        // Gerçekleşmemiş PnL pozisyonların toplamından alınır; izole pozisyonlarda cüzdan
-        // satırındaki `crossUnPnl` onları kapsamaz. Bakiye satırı yoksa toplam korunur.
+        // Unrealized PnL is taken from the sum over positions; on isolated positions the
+        // `crossUnPnl` in the wallet row does not cover them. If there is no balance row the sum
+        // is kept.
         let unrealized_pnl = if out.is_empty() { unrl } else { unrealized };
         Ok(LiveAccount {
             wallet_balance: wallet,
@@ -828,17 +887,18 @@ impl Client {
         })
     }
 
-    /// İşlem gören tüm USDT-M sürekli sözleşmelerin kataloğu
+    /// Catalog of all traded USDT-M perpetual contracts
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn exchange_info(&self) -> Result<Vec<SymbolInfo>> {
         let v: Value = self.get_json("/fapi/v1/exchangeInfo", &[])?;
         let syms = v
             .get("symbols")
             .and_then(Value::as_array)
-            .ok_or_else(|| anyhow!("symbols yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing symbols")))?;
         let mut out = Vec::new();
         for s in syms {
             let status = field(s, "status").and_then(Value::as_str).unwrap_or("");
@@ -877,11 +937,12 @@ impl Client {
         Ok(out)
     }
 
-    /// Spot piyasa fiyatı (Futures - Spot makası / Basis hesabı için)
+    /// Spot market price (for the Futures - Spot spread / Basis calculation)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn spot_price(&self, pair: &str) -> Result<f64> {
         let url = format!("{}/api/v3/ticker/price", spot_base_url());
         let resp = self
@@ -889,49 +950,53 @@ impl Client {
             .get(&url)
             .query(&[("symbol", pair)])
             .send()
-            .context("spot fiyat alınamadı")?
+            .context(t!("could not fetch spot price"))?
             .error_for_status()
-            .context("spot HTTP hatası")?;
-        let v: Value = resp.json().context("spot yanıtı çözümlenemedi")?;
+            .context(t!("spot HTTP error"))?;
+        let v: Value = resp.json().context(t!("could not decode spot response"))?;
         field(&v, "price")
             .and_then(num)
-            .ok_or_else(|| anyhow!("spot price yok"))
+            .ok_or_else(|| anyhow!(t!("missing spot price")))
     }
 
-    /// Bybit USDT perpetual fiyat ve fonlama oranı (public REST)
+    /// Bybit USDT perpetual price and funding rate (public REST)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, borsa hata kodu döndürürse ya da yanıt beklenen biçimde değilse. Çağıran taraf bu hataları yok sayar; eksik borsa tabloda `…` olarak görünür.
+    /// If the request cannot be sent, the exchange returns an error code, or the response is not
+    /// in the expected format. The caller ignores these errors; a missing exchange appears as
+    /// `…` in the table.
     pub fn bybit_quote(&self, pair: &str) -> Result<(f64, Option<f64>)> {
         let v: Value = self
             .http
             .get("https://api.bybit.com/v5/market/tickers")
             .query(&[("category", "linear"), ("symbol", pair)])
             .send()
-            .context("Bybit isteği başarısız")?
+            .context(t!("Bybit request failed"))?
             .error_for_status()
-            .context("Bybit HTTP hatası")?
+            .context(t!("Bybit HTTP error"))?
             .json()
-            .context("Bybit JSON hatası")?;
+            .context(t!("Bybit JSON error"))?;
         let item = v
             .get("result")
             .and_then(|r| r.get("list"))
             .and_then(Value::as_array)
             .and_then(|a| a.first())
-            .ok_or_else(|| anyhow!("Bybit sembol bulunamadı"))?;
+            .ok_or_else(|| anyhow!(t!("Bybit symbol not found")))?;
         let price = field(item, "lastPrice")
             .and_then(num)
-            .ok_or_else(|| anyhow!("Bybit fiyat yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing Bybit price")))?;
         let funding = field(item, "fundingRate").and_then(num);
         Ok((price, funding))
     }
 
-    /// OKX USDT-SWAP fiyat ve fonlama oranı (public REST)
+    /// OKX USDT-SWAP price and funding rate (public REST)
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse, borsa hata kodu döndürürse ya da yanıt beklenen biçimde değilse. Çağıran taraf bu hataları yok sayar; eksik borsa tabloda `…` olarak görünür.
+    /// If the request cannot be sent, the exchange returns an error code, or the response is not
+    /// in the expected format. The caller ignores these errors; a missing exchange appears as
+    /// `…` in the table.
     pub fn okx_quote(&self, pair: &str) -> Result<(f64, Option<f64>)> {
         let base = pair.strip_suffix("USDT").unwrap_or(pair);
         let inst = format!("{base}-USDT-SWAP");
@@ -940,19 +1005,19 @@ impl Client {
             .get("https://www.okx.com/api/v5/market/ticker")
             .query(&[("instId", inst.as_str())])
             .send()
-            .context("OKX isteği başarısız")?
+            .context(t!("OKX request failed"))?
             .error_for_status()
-            .context("OKX HTTP hatası")?
+            .context(t!("OKX HTTP error"))?
             .json()
-            .context("OKX JSON hatası")?;
+            .context(t!("OKX JSON error"))?;
         let item = v
             .get("data")
             .and_then(Value::as_array)
             .and_then(|a| a.first())
-            .ok_or_else(|| anyhow!("OKX sembol bulunamadı"))?;
+            .ok_or_else(|| anyhow!(t!("OKX symbol not found")))?;
         let price = field(item, "last")
             .and_then(num)
-            .ok_or_else(|| anyhow!("OKX fiyat yok"))?;
+            .ok_or_else(|| anyhow!(t!("missing OKX price")))?;
         let funding = self
             .http
             .get("https://www.okx.com/api/v5/public/funding-rate")
@@ -970,11 +1035,13 @@ impl Client {
         Ok((price, funding))
     }
 
-    /// Piyasa tarayıcısı için tüm USDT-M sözleşmelerin 24s özetini ve fonlama oranlarını tek turda çeker
+    /// Fetches the 24h summary and funding rates of all USDT-M contracts in one round for the
+    /// market scanner
     ///
     /// # Errors
     ///
-    /// İstek gönderilemezse (ağ hatası ya da zaman aşımı), Binance hata kodu döndürürse ya da yanıt beklenen biçimde çözümlenemezse.
+    /// If the request cannot be sent (network error or timeout), Binance returns an error code, or
+    /// the response cannot be parsed in the expected format.
     pub fn scanner_snapshot(&self, catalog: &[SymbolInfo]) -> Result<Vec<ScannerRow>> {
         let tickers: Vec<Value> = self.get_json("/fapi/v1/ticker/24hr", &[])?;
         let mut funding_map: HashMap<String, f64> = HashMap::new();
@@ -1035,37 +1102,39 @@ impl Client {
     }
 }
 
-// ---- Seri güncelleme ------------------------------------------------------------
+// ---- Series update --------------------------------------------------------------
 
-/// WS kline mesajını seriyeye uygular: geçerli mumu günceller, yeni periyot açıldıysa mum ekler.
-/// Seridekinden eski mesajlar yok sayılır.
+/// Applies a WS kline message to the series: updates the current candle and appends a candle if a
+/// new timeframe has opened. Messages older than the one in the series are ignored.
 pub fn apply_kline(s: &mut Series, c: Candle, cap: usize) {
     match s.candles.last_mut() {
         Some(last) if last.open_time == c.open_time => *last = c,
         Some(last) if c.open_time > last.open_time => s.push(c, cap),
-        // Dolu serideki gecikmiş meslar yok sayılır; boş seri ilk mumu alır
+        // Late candles in a full series are ignored; an empty series takes the first candle
         Some(_) => {}
         None => s.push(c, cap),
     }
 }
 
-/// Mum serisini tek bir fiyat tikiyle ilerletir. Periyot dolduysa yeni mum açar ve `true` döner.
+/// Advances the candle series with a single price tick. If the timeframe has rolled over, opens a
+/// new candle and returns `true`. A non-positive or non-finite price is ignored: such a tick
+/// cannot drag a candle down to zero.
 pub fn update_last_candle(
     candles: &mut Vec<Candle>,
     price: f64,
     now: i64,
     interval_ms: i64,
 ) -> bool {
-    if interval_ms <= 0 {
+    if interval_ms <= 0 || !is_pos_finite(price) {
         return false;
     }
     let boundary = now.div_euclid(interval_ms) * interval_ms;
-    // Son mumun değerleri kopyalanır; böylece aşağıda seri yeniden ödünç alınabilir
+    // The last candle's values are copied so the series can be borrowed again below
     let Some((last_open, last_close)) = candles.last().map(|c| (c.open_time, c.close)) else {
         return false;
     };
     match boundary.cmp(&last_open) {
-        // Periyot sürüyor: son mum yeni fiyatla güncellenir
+        // The timeframe is still running: the last candle is updated with the new price
         std::cmp::Ordering::Equal => {
             if let Some(c) = candles.last_mut() {
                 c.close = price;
@@ -1074,7 +1143,7 @@ pub fn update_last_candle(
             }
             false
         }
-        // Periyot doldu: yeni mum önceki kapanışla açılır
+        // The timeframe has rolled over: a new candle opens at the previous close
         std::cmp::Ordering::Greater => {
             candles.push(Candle {
                 open_time: boundary,
@@ -1086,22 +1155,71 @@ pub fn update_last_candle(
             });
             true
         }
-        // Geçmiş tik: yok sayılır
+        // Tick from the past: ignored
         std::cmp::Ordering::Less => false,
     }
 }
 
-/// İşlem akışını 1 saniyelik mumlara dönüştürür. Aynı kimlikli işlemler tekilleştirilir,
-/// işlemsiz saniyeler düz mumla doldurulur ve seri `now` saniyesine kadar tamamlanır.
+/// Maximum candles fetchable in a single kline request (Binance `limit` upper bound).
+const KLINE_PAGE: usize = 1500;
+
+/// Using `fetch(end_ms)` to fetch "one page of candles up to that time", collects the candles
+/// intersecting the `start_ms..=end_ms` range from oldest to newest. A candle is kept even if it
+/// opens before `start_ms` and would close within `period_ms` (i.e. it is still running at the
+/// start of the range). The result holds at most `cap` candles; if there are more, the oldest
+/// ones are dropped. If a page makes no progress (the endpoint ignores `endTime`), the loop ends.
+///
+/// # Errors
+///
+/// If any page request fails, the error is propagated as-is.
+pub fn collect_range(
+    fetch: &mut impl FnMut(i64) -> Result<Vec<Candle>>,
+    start_ms: i64,
+    end_ms: i64,
+    period_ms: i64,
+    cap: usize,
+) -> Result<Vec<Candle>> {
+    let mut out: Vec<Candle> = Vec::new();
+    let mut end = end_ms;
+    loop {
+        let page = fetch(end)?;
+        let Some(first) = page.first().map(|c| c.open_time) else {
+            break;
+        };
+        let progressed = first < end;
+        out.extend(page);
+        if first <= start_ms || out.len() > cap || !progressed {
+            break;
+        }
+        end = first - 1;
+    }
+    out.sort_by_key(|c| c.open_time);
+    out.dedup_by_key(|c| c.open_time);
+    // The candle still running at the start of the range is also kept
+    out.retain(|c| c.open_time.saturating_add(period_ms.max(0)) > start_ms);
+    if out.len() > cap {
+        let drop_n = out.len() - cap;
+        out.drain(0..drop_n);
+    }
+    Ok(out)
+}
+
+/// Converts a trade stream into 1-second candles. Trades with the same ID are deduplicated,
+/// tradeless seconds are filled with flat candles, and the series is completed up to the `now`
+/// second. A record with an invalid price or quantity is not applied.
 pub fn apply_trades(s: &mut Series, trades: &[Trade], now: i64, cap: usize) {
     for t in trades {
+        if !is_pos_finite(t.price) || !is_pos_finite(t.qty) {
+            continue;
+        }
         if s.last_id.is_some_and(|id| t.id <= id) {
             continue;
         }
         s.last_id = Some(s.last_id.map_or(t.id, |id| id.max(t.id)));
         let sec = t.ts.div_euclid(1000) * 1000;
 
-        // Aradaki işlemsiz saniyeleri düz mumla doldur; boşluk seriden uzunsa yeniden başla
+        // Fill the intervening tradeless seconds with flat candles; restart if the gap is longer
+        // than the series
         if let Some(last) = s.candles.last().copied() {
             let steps = (sec - last.open_time).div_euclid(1000) - 1;
             if steps > 0 {
@@ -1158,15 +1276,15 @@ pub fn apply_trades(s: &mut Series, trades: &[Trade], now: i64, cap: usize) {
     }
 }
 
-// Genel API'yi sınayan testler `tests/binance.rs` içinde; burada yalnız özel (`SignedError`,
-// `parse_kline_row`) dahili parçaların birim testleri var.
+// Tests for the public API live in `tests/binance.rs`; here are unit tests only for private
+// internals (`SignedError`, `parse_kline_row`).
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn rest_kline_row_parses() {
-        // REST satırı (gerçek yanıttan)
+        // REST row (from a real response)
         let row: Vec<Value> = serde_json::from_str(
             r#"[1795466100000,"61166.80","61166.80","61140.10","61149.90","20.543",1795466159999,"1256321.23060",755,"1.978","120955.80150","0"]"#,
         )
@@ -1180,10 +1298,10 @@ mod tests {
 
     #[test]
     fn signed_error_never_carries_url_or_secret() {
-        // Hata türü yalnızca durum kodunu/kestirme açıklamayı tutabildiği için sızdırabilecek hiçbir
-        // alanı yok; görünen metin de bunu yansıtır
+        // The error type can hold only the status code/short description, so it has no field that
+        // could leak; the displayed text reflects this too
         assert_eq!(SignedError::Status(401).to_string(), "HTTP 401");
-        assert_eq!(SignedError::Send.to_string(), "istek gönderilemedi");
+        assert_eq!(SignedError::Send.to_string(), "request could not be sent");
         assert_eq!(format!("{:?}", SignedError::Status(401)), "Status(401)");
     }
 }

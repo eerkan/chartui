@@ -1,25 +1,26 @@
-//! Uzak alarm bildirimleri: Discord / Slack webhook'u ve Telegram botu.
+//! Remote alert notifications: Discord / Slack webhook and Telegram bot.
 //!
-//! Hiçbir şey varsayılan olarak gönderilmez. Yalnızca ilgili ortam değişkenleri tanımlıysa
-//! tetiklenen alarm metni arka planda gönderilir:
+//! Nothing is sent by default. Only if the relevant environment variables are set is the
+//! triggered alert text sent in the background:
 //!
-//! | Değişken(ler) | Hedef |
+//! | Variable(s) | Target |
 //! | --- | --- |
-//! | `TUI_BTC_WEBHOOK_URL` | Discord (`content`) ya da Slack (`text`) gelen webhook'u |
-//! | `TUI_BTC_TELEGRAM_TOKEN` + `TUI_BTC_TELEGRAM_CHAT` | Telegram bot mesajı |
+//! | `TUI_BTC_WEBHOOK_URL` | Discord (`content`) or Slack (`text`) incoming webhook |
+//! | `TUI_BTC_TELEGRAM_TOKEN` + `TUI_BTC_TELEGRAM_CHAT` | Telegram bot message |
 //!
-//! Alarm metni sembol adı ve koşul özeti içerir; hesap ya da anahtar bilgisi içermez.
+//! The alert text contains the symbol name and a condition summary; it contains no account
+//! or key information.
 
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-/// Gönderilecek tek bir uzak bildirim
+/// A single remote notification to send
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteTarget {
-    /// Hedef adres (Telegram Bot API ya da kullanıcı webhook'u)
+    /// Target URL (Telegram Bot API or user webhook)
     pub url: String,
-    /// Gönderilecek JSON gövdesi
+    /// JSON body to send
     pub body: Value,
 }
 
@@ -29,15 +30,15 @@ fn setting(get: &impl Fn(&str) -> Option<String>, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// Ortam değişkenlerine göre gönderilecek hedefleri kurar. `get`, ortam değişkenini okur
-/// (testlerde sahte bir okuyucu verilir). Yalnızca `http(s)://` adresleri kabul edilir.
+/// Builds the targets to send based on environment variables. `get` reads an environment
+/// variable (tests provide a fake reader). Only `http(s)://` URLs are accepted.
 #[must_use]
 pub fn remote_targets(text: &str, get: impl Fn(&str) -> Option<String>) -> Vec<RemoteTarget> {
     let mut out = Vec::new();
     if let Some(url) = setting(&get, "TUI_BTC_WEBHOOK_URL")
         .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
     {
-        // Discord `content`, Slack `text` alanını okur; diğer taraf bilinmeyen alanı yok sayar
+        // Discord reads the `content` field, Slack the `text` field; the other side ignores it
         out.push(RemoteTarget {
             url,
             body: json!({ "content": text, "text": text }),
@@ -55,12 +56,14 @@ pub fn remote_targets(text: &str, get: impl Fn(&str) -> Option<String>) -> Vec<R
     out
 }
 
-/// Hedefleri arka planda tek tek gönderir. Boş liste hiçbir iş parçacığı başlatmaz.
+/// Sends the targets one by one in the background. An empty list starts no thread.
 pub fn send_remote(targets: Vec<RemoteTarget>) {
     if targets.is_empty() {
         return;
     }
-    let spawned = std::thread::Builder::new()
+    // If the thread cannot be spawned, give up silently: standard error would break the
+    // alternate screen
+    let _ = std::thread::Builder::new()
         .name("tui-btc-webhook".to_string())
         .spawn(move || {
             let Ok(client) = reqwest::blocking::Client::builder()
@@ -70,11 +73,8 @@ pub fn send_remote(targets: Vec<RemoteTarget>) {
                 return;
             };
             for t in targets {
-                // Bildirim "en iyi çaba"dır: başarısızlık sessizce yok sayılır, sıradaki hedef denenir
+                // Notification is best-effort: failures are silently ignored, next target is tried
                 let _ = client.post(&t.url).json(&t.body).send();
             }
         });
-    if spawned.is_err() {
-        eprintln!("bildirim iş parçacığı başlatılamadı");
-    }
 }

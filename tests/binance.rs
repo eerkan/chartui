@@ -1,18 +1,11 @@
-//! `binance` modülünün genel API'si üzerinden davranışını sınayan entegrasyon testleri.
+//! Integration tests exercising the behavior through the public API of the `binance` module.
 
 use tui_btc::app::{Candle, Level, Series, now_ms};
 use tui_btc::binance::*;
 
-fn candle(t: i64, px: f64) -> Candle {
-    Candle {
-        open_time: t,
-        open: px,
-        high: px,
-        low: px,
-        close: px,
-        ..Default::default()
-    }
-}
+mod common;
+
+use common::candle;
 
 fn trade(id: u64, ts: i64, px: f64) -> Trade {
     Trade {
@@ -25,7 +18,7 @@ fn trade(id: u64, ts: i64, px: f64) -> Trade {
     }
 }
 
-/// Baytları on altılık metne çevirir (test beklentilerini okunur kılar)
+/// Converts bytes to hexadecimal text (keeps the test expectations readable)
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -37,7 +30,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[test]
 fn sha256_and_hmac_match_official_vectors() {
-    // FIPS 180-4 örnekleri
+    // FIPS 180-4 examples
     let h = hex(&sha256(b"abc"));
     assert_eq!(
         h,
@@ -47,26 +40,26 @@ fn sha256_and_hmac_match_official_vectors() {
         hex(&sha256(b"")),
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
-    // 1.000.000 adet 'a' (iki bloğu aşan girdi)
+    // 1,000,000 'a' characters (input longer than two blocks)
     let long = vec![b'a'; 1_000_000];
     assert_eq!(
         hex(&sha256(&long)),
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
     );
 
-    // RFC 4231 test durumu 1
+    // RFC 4231 test case 1
     let mac = hmac_sha256(&[0x0b; 20], b"Hi There");
     assert_eq!(
         hex(&mac),
         "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
     );
-    // RFC 4231 test durumu 2 (kısa anahtar + anahtar uzunluğundan büyük mesaj)
+    // RFC 4231 test case 2 (short key + message longer than the key)
     let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
     assert_eq!(
         hex(&mac),
         "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
     );
-    // Anahtar 64 bayttan uzunsa önce SHA-256 ile kısaltılır
+    // If the key is longer than 64 bytes it is shortened with SHA-256 first
     let long_key = [0xaa; 131];
     let mac = hmac_sha256(
         &long_key,
@@ -78,12 +71,12 @@ fn sha256_and_hmac_match_official_vectors() {
     );
 }
 
-/// Gerçek Binance API'sine karşı ayrıştırıcıları çalıştırır (ağ gerekir):
+/// Runs the parsers against the real Binance API (needs a network):
 /// `cargo test --test binance live_ -- --ignored`
 #[test]
-#[ignore = "ağ bağlantısı gerekir"]
+#[ignore = "needs a network connection"]
 fn live_public_endpoints_parse() {
-    let c = Client::new().expect("istemci");
+    let c = Client::new().expect("client");
     let (long, short) = c
         .top_trader_ratio("BTCUSDT")
         .expect("topLongShortPositionRatio");
@@ -101,37 +94,38 @@ fn live_public_endpoints_parse() {
     assert!(oi.iter().all(|p| p.oi > 0.0 && p.ts > 1_600_000_000_000));
     assert!(
         oi.windows(2).all(|w| w[0].ts < w[1].ts),
-        "artan zaman sıralı olmalı"
+        "time must be ascending"
     );
     let funding = c.funding_history("BTCUSDT", 30).expect("fundingRate");
     assert_eq!(funding.len(), 30);
     assert!(
         funding.iter().all(|p| p.rate.abs() < 0.05),
-        "oran yüzde birkaçı geçmemeli"
+        "the ratio should not exceed a few percent"
     );
     let (bids, asks) = c.depth("BTCUSDT", 500).expect("depth");
     assert_eq!(bids.len(), 500);
     assert_eq!(asks.len(), 500);
-    // Binance alışları en iyiden aşağıya, satışları en iyiden yukarıya verir
+    // Binance returns bids best-first downward and asks best-first upward
     assert!(
         bids.windows(2).all(|w| w[0].price >= w[1].price),
-        "alış azalan sıralı olmalı"
+        "bids must be in descending order"
     );
     assert!(
         asks.windows(2).all(|w| w[0].price <= w[1].price),
-        "satış artan sıralı"
+        "asks in ascending order"
     );
-    assert!(bids[0].price < asks[0].price, "spread pozitif olmalı");
+    assert!(bids[0].price < asks[0].price, "the spread must be positive");
 }
 
-/// Geçersiz anahtarla imzalı istek: sunucu reddeder ve hata metni URL/imza/anahtar taşımaz.
+/// Signed request with an invalid key: the server rejects it and the error text carries no
+/// URL/signature/key.
 #[test]
-#[ignore = "ağ bağlantısı gerekir"]
+#[ignore = "needs a network connection"]
 fn live_signed_request_rejects_bad_key_without_leaking() {
-    let c = Client::new().expect("istemci");
+    let c = Client::new().expect("client");
     let err = c
-        .account_snapshot("gecersiz-anahtar", "gecersiz-sir")
-        .expect_err("geçersiz anahtar reddedilmeli");
+        .account_snapshot("invalid-key", "invalid-secret")
+        .expect_err("an invalid key must be rejected");
     let text = err.to_string();
     assert!(
         ["HTTP 400", "HTTP 401", "HTTP 403"]
@@ -139,8 +133,8 @@ fn live_signed_request_rejects_bad_key_without_leaking() {
             .any(|s| text.contains(*s)),
         "{text}"
     );
-    for leak in ["gecersiz", "signature", "/fapi/", "X-MBX", "timestamp"] {
-        assert!(!text.contains(leak), "hata metni sızdırıyor: {text}");
+    for leak in ["invalid", "signature", "/fapi/", "X-MBX", "timestamp"] {
+        assert!(!text.contains(leak), "the error text leaks: {text}");
     }
 }
 
@@ -168,13 +162,13 @@ fn trades_fill_gaps_and_dedupe() {
         3500,
         100,
     );
-    assert_eq!(s.candles.len(), 3); // 1. sn, 2. sn (boş), 3. sn
+    assert_eq!(s.candles.len(), 3); // 1st, 2nd (empty), 3rd second
     assert_eq!(s.candles[0].close, 50.0);
     assert_eq!(s.candles[1].close, 50.0);
     assert_eq!(s.candles[2].close, 51.0);
     assert_eq!(s.last_id, Some(2));
 
-    // Aynı işlem tekrar gelirse yok sayılmalı
+    // The same trade arriving again must be ignored
     apply_trades(&mut s, &[trade(2, 3600, 99.0)], 3600, 100);
     assert_eq!(s.last_id, Some(2));
     assert_eq!(s.candles.last().unwrap().close, 51.0);
@@ -191,9 +185,9 @@ fn trades_respect_cap_and_keep_newest() {
     assert_eq!(
         s.candles.last().unwrap().close,
         59.0,
-        "en yeni işlem seride kalmalı"
+        "the newest trade must stay in the series"
     );
-    // Kalan pencere kesintisiz: son 10 saniye
+    // The kept window is contiguous: the last 10 seconds
     assert_eq!(s.candles[0].open_time, 138_000);
     assert!(
         s.candles
@@ -205,7 +199,7 @@ fn trades_respect_cap_and_keep_newest() {
 #[test]
 fn trades_restart_after_huge_gap() {
     let mut s = Series::default();
-    // Kısa boşluk: aradaki saniyeler düz mumla doluyor
+    // Short gap: the seconds in between are filled with flat candles
     apply_trades(
         &mut s,
         &[trade(1, 1000, 5.0), trade(2, 4000, 9.0)],
@@ -215,7 +209,7 @@ fn trades_restart_after_huge_gap() {
     assert_eq!(s.candles.len(), 4);
     assert_eq!((s.candles[2].open_time, s.candles[2].close), (3000, 5.0));
 
-    // Seriden daha uzun boşluk: eski mumlar atılır, geçerli saniyeden devam edilir
+    // A gap longer than the series: the old candles are dropped and the current second continues
     let mut s = Series::default();
     apply_trades(
         &mut s,
@@ -235,7 +229,7 @@ fn trades_restart_after_huge_gap() {
 fn trades_pad_until_now() {
     let mut s = Series::default();
     apply_trades(&mut s, &[trade(1, 5000, 7.0)], 12_400, 100);
-    assert_eq!(s.candles.len(), 8); // 5..12. saniyeler
+    assert_eq!(s.candles.len(), 8); // seconds 5..12
     assert!(
         s.candles
             .iter()
@@ -251,58 +245,61 @@ fn errors_become_short_reasons() {
         ErrorKind::ConnectionRefused,
         "Connection refused (os error 61)",
     ))
-    .context("istek gönderilemedi");
+    .context("request could not be sent");
     assert_eq!(
         short_error(&refused),
-        "istek gönderilemedi: bağlantı reddedildi"
+        "request could not be sent: connection refused"
     );
 
     let timeout = anyhow::Error::new(Error::new(ErrorKind::TimedOut, "operation timed out"))
-        .context("istek gönderilemedi");
-    assert_eq!(short_error(&timeout), "istek gönderilemedi: zaman aşımı");
+        .context("request could not be sent");
+    assert_eq!(
+        short_error(&timeout),
+        "request could not be sent: timed out"
+    );
 
-    // Tek düzeyli hata: neden doğrudan yazılır
-    let plain = anyhow::anyhow!("yanıt çözümlenemedi");
-    assert_eq!(short_error(&plain), "yanıt çözümlenemedi");
+    // Single-level error: the cause is written directly
+    let plain = anyhow::anyhow!("could not decode response");
+    assert_eq!(short_error(&plain), "could not decode response");
 
     for (text, want) in [
         (
             "error sending request for url (https://fapi.binance.com/x): client error (Connect): dns error",
-            "alan adı çözümlenemedi",
+            "could not resolve hostname",
         ),
         (
             "HTTP status client error (429 Too Many Requests) for url (x)",
-            "istek sınırı aşıldı (HTTP 429)",
+            "rate limit exceeded (HTTP 429)",
         ),
         (
             "HTTP error: 451 Forbidden",
-            "erişim engellendi (HTTP 451); bölge kısıtı olabilir",
+            "access denied (HTTP 451); possible region restriction",
         ),
         (
             "HTTP status server error (503 Service Unavailable)",
-            "borsa tarafında hata (HTTP 503)",
+            "exchange-side error (HTTP 503)",
         ),
         (
             "HTTP status client error (400 Bad Request)",
-            "borsa isteği reddetti (HTTP 400)",
+            "exchange rejected the request (HTTP 400)",
         ),
         (
             "TLS error: invalid peer certificate",
-            "sertifika/TLS hatası",
+            "certificate/TLS error",
         ),
-        ("IO error: Connection reset by peer", "bağlantı kesildi"),
+        ("IO error: Connection reset by peer", "connection lost"),
     ] {
         assert_eq!(describe(text), want, "{text}");
     }
-    // Tanınmayan uzun metin kırpılır
+    // An unrecognized long text is truncated
     let long = "x".repeat(80);
     let d = describe(&long);
     assert_eq!(d.chars().count(), 56);
     assert!(d.ends_with('…'));
-    // "http" geçmeyen metinde sayılar durum kodu sanılmaz
+    // In text without "http", numbers are not mistaken for a status code
     assert_eq!(
-        describe("istek 503 ms sürdü (1234)"),
-        "istek 503 ms sürdü (1234)"
+        describe("request took 503 ms (1234)"),
+        "request took 503 ms (1234)"
     );
 }
 
@@ -316,12 +313,12 @@ fn raw_trade_uses_its_own_id_field() {
 
 #[test]
 fn kline_fills_an_empty_series() {
-    // Geçmiş yüklenmeden önce gelen canlı mum kaybolmamalı
+    // A live candle arriving before the history is loaded must not be lost
     let mut s = Series::default();
     apply_kline(&mut s, candle(5000, 10.0), 100);
     assert_eq!(s.candles, vec![candle(5000, 10.0)]);
     apply_kline(&mut s, candle(6000, 11.0), 100);
-    apply_kline(&mut s, candle(5000, 99.0), 100); // gecikmiş
+    apply_kline(&mut s, candle(5000, 99.0), 100); // delayed
     assert_eq!(s.candles.len(), 2);
     assert_eq!(s.candles[0].close, 10.0);
     assert_eq!(s.candles[1].close, 11.0);
@@ -349,7 +346,7 @@ fn kline_updates_appends_and_ignores_stale() {
         (1, 11.0, 3.0)
     );
 
-    apply_kline(&mut s, candle(500, 99.0), 100); // gecikmiş mesaj
+    apply_kline(&mut s, candle(500, 99.0), 100); // stale message
     assert_eq!(s.candles.len(), 1);
 
     apply_kline(&mut s, candle(2000, 11.5), 2);
@@ -409,4 +406,177 @@ fn tick_size_and_force_order_parse() {
     assert!(liq.sell);
     assert!((liq.price - 60995.0).abs() < 1e-6);
     assert!((liq.quote_qty - 60995.0 * 1.25).abs() < 1e-6);
+}
+
+// ---- Date range fetching ------------------------------------------------------------------------
+
+const H: i64 = 3_600_000;
+const BASE: i64 = 1_700_000_000_000;
+
+/// Fake kline endpoint: returns the newest 4 candles up to `end` and counts the requests
+/// (candle `i` opens at `BASE + i·H`)
+fn page_fetch(calls: &mut u32) -> impl FnMut(i64) -> anyhow::Result<Vec<Candle>> + '_ {
+    move |end| {
+        *calls += 1;
+        let top = (end - BASE).div_euclid(H);
+        Ok((top - 3..=top).map(|i| candle(BASE + i * H, 1.0)).collect())
+    }
+}
+
+#[test]
+fn collect_range_pages_backwards_until_the_start() {
+    let mut calls = 0;
+    let mut fetch = page_fetch(&mut calls);
+    // Candles numbered 0..=9 are collected in three pages; those opened before the start are
+    // dropped
+    let out = collect_range(&mut fetch, BASE, BASE + 9 * H, H, 3_000).expect("range");
+    let times: Vec<i64> = out.iter().map(|c| c.open_time).collect();
+    let expected: Vec<i64> = (0..=9).map(|i| BASE + i * H).collect();
+    assert_eq!(times, expected);
+    drop(fetch);
+    assert_eq!(calls, 3);
+}
+
+#[test]
+fn collect_range_respects_cap_and_includes_straddling_first_candle() {
+    // Cap of 6: the last 6 candles of the first two pages remain
+    let mut calls = 0;
+    let mut fetch = page_fetch(&mut calls);
+    let out = collect_range(&mut fetch, BASE, BASE + 9 * H, H, 6).expect("range");
+    assert_eq!(out.len(), 6);
+    assert_eq!(
+        out[0].open_time,
+        BASE + 4 * H,
+        "the oldest ones are dropped"
+    );
+    assert_eq!(out[5].open_time, BASE + 9 * H);
+    drop(fetch);
+    assert_eq!(calls, 2, "paging stops once the cap is full");
+
+    // The candle still running at the start of the range (the 03:00 candle, start 03:00 + 1 ms)
+    // is included
+    let mut calls = 0;
+    let mut fetch = page_fetch(&mut calls);
+    let out = collect_range(&mut fetch, BASE + 3 * H + 1, BASE + 9 * H, H, 3_000).expect("range");
+    assert_eq!(out[0].open_time, BASE + 3 * H);
+    assert_eq!(out.len(), 7);
+}
+
+#[test]
+fn collect_range_stops_when_the_endpoint_makes_no_progress() {
+    // The endpoint ignores `endTime` and keeps returning the same page: no infinite loop
+    let mut calls = 0;
+    let mut fetch = |end: i64| {
+        calls += 1;
+        let _ = end;
+        Ok((0..4).map(|i| candle(BASE + i * H, 1.0)).collect())
+    };
+    let out = collect_range(&mut fetch, BASE, BASE + 9 * H, H, 3_000).expect("range");
+    assert_eq!(out.len(), 4);
+    assert_eq!(calls, 1);
+}
+
+#[test]
+fn collect_range_propagates_page_errors() {
+    let mut calls = 0;
+    let mut fetch = |_end: i64| {
+        calls += 1;
+        if calls == 1 {
+            Ok((0..4).map(|i| candle(BASE + i * H, 1.0)).collect())
+        } else {
+            Err(anyhow::anyhow!("network error"))
+        }
+    };
+    let err = collect_range(&mut fetch, BASE - 100 * H, BASE + 9 * H, H, 3_000)
+        .expect_err("the second page fails");
+    assert!(err.to_string().contains("network error"));
+}
+
+#[test]
+#[ignore = "needs the real Binance API and a network"]
+fn live_klines_range_returns_only_the_requested_window() {
+    let client = Client::new().expect("client");
+    // The first week of 2024, 1h candles
+    let start = 1_704_067_200_000_i64; // 2024-01-01 00:00 UTC
+    let out = client
+        .klines_range("BTCUSDT", "1h", start, start + 7 * 24 * H - 1, H)
+        .expect("range");
+    assert!(out.len() >= 167, "{} candles", out.len());
+    assert!(
+        out.iter().all(|c| c.open_time >= start),
+        "no candle opened before the start"
+    );
+}
+
+#[test]
+fn placeholder_zero_price_records_are_not_trades() {
+    // Placeholder event occasionally seen in Binance's trade stream (2026-12-05, real stream)
+    let raw = r#"{"e":"trade","E":1796477651634,"T":1796477651634,"s":"BTCUSDT","t":8439228159,"p":"0","q":"0","X":"NA","m":true,"st":1}"#;
+    let raw: serde_json::Value = serde_json::from_str(raw).unwrap();
+    assert!(
+        parse_trade(&raw).is_none(),
+        "zero price and quantity are not a trade"
+    );
+
+    for bad in [
+        r#"{"t":1,"p":"0","q":"2","T":1,"m":false}"#,
+        r#"{"t":1,"p":"61000","q":"0","T":1,"m":false}"#,
+        r#"{"t":1,"p":"-5","q":"1","T":1,"m":false}"#,
+        r#"{"a":1,"p":"NaN","q":"1","T":1,"m":false}"#,
+    ] {
+        let v: serde_json::Value = serde_json::from_str(bad).unwrap();
+        assert!(parse_trade(&v).is_none(), "{bad}");
+    }
+
+    // A real trade parses in the same shape (raw `trade` and `aggTrade` id fields)
+    let real = r#"{"e":"trade","E":1796477651634,"T":1796477651000,"s":"BTCUSDT","t":8439228160,"p":"41565.7","q":"0.034","X":"MARKET","m":false,"st":1}"#;
+    let t: Trade = parse_trade(&serde_json::from_str(real).unwrap()).unwrap();
+    assert_eq!(
+        (t.id, t.price, t.qty, t.sell),
+        (8_439_228_160, 41_565.7, 0.034, false)
+    );
+}
+
+#[test]
+fn invalid_prices_never_update_or_open_the_last_candle() {
+    // Defense: an invalid price that gets past the parser (e.g. a REST summary returning zero)
+    let mut c = vec![candle(60_000, 100.0)];
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            !update_last_candle(&mut c, bad, 90_000, 60_000),
+            "price {bad}"
+        );
+        assert_eq!(
+            (c[0].close, c[0].high, c[0].low),
+            (100.0, 100.0, 100.0),
+            "price {bad}"
+        );
+        assert!(
+            !update_last_candle(&mut c, bad, 120_500, 60_000),
+            "no candle opens with an invalid price: {bad}"
+        );
+        assert_eq!(c.len(), 1, "price {bad}");
+    }
+    assert!(!update_last_candle(&mut c, 103.0, 90_000, 60_000));
+    assert_eq!((c[0].close, c[0].high), (103.0, 103.0));
+}
+
+#[test]
+fn trades_with_invalid_values_are_skipped() {
+    let mut s = Series::default();
+    let bad = Trade {
+        price: 0.0,
+        qty: 0.0,
+        quote_qty: 0.0,
+        ..trade(2, 61_000, 100.0)
+    };
+    apply_trades(
+        &mut s,
+        &[trade(1, 60_500, 100.0), bad, trade(3, 61_500, 101.0)],
+        62_000,
+        100,
+    );
+    assert!(s.candles.iter().all(|c| c.low > 0.0 && c.close > 0.0));
+    assert_eq!(s.candles.last().unwrap().close, 101.0);
+    assert_eq!(s.last_id, Some(3));
 }

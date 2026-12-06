@@ -1,4 +1,4 @@
-//! Geliştirici aracı: bir kareyi HTML olarak dışa aktarır (görsel inceleme için).
+//! Developer tool: exports one frame as HTML (for visual inspection).
 
 use std::time::Duration;
 
@@ -6,8 +6,8 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use tui_btc::app::{
-    App, ChartMode, LayoutMode, Modal, Position as TradePos, Ruler, ScannerTab, Side, SubPane,
-    TrendLine,
+    AlertKind, AlertOptions, App, ChartMode, LayoutMode, Liquidation, Modal, Position as TradePos,
+    PriceChart, Ruler, ScannerTab, Side, SubPane, TrendLine,
 };
 use tui_btc::export::buffer_to_html;
 use tui_btc::strategy::StrategyId;
@@ -23,6 +23,8 @@ struct Opts {
     theme: ThemeId,
     layout: LayoutMode,
     mode: ChartMode,
+    /// Chart and setting of a unit size (`--unit-size renko=250`)
+    unit_size: Option<(PriceChart, String)>,
     sub_pane: SubPane,
     bb: bool,
     ema: bool,
@@ -34,15 +36,19 @@ struct Opts {
     ichi: bool,
     structure: bool,
     sessions: bool,
+    /// A session of the settings: `--session FRA=09:00-17:30:utc`
+    session: Option<tui_btc::sessions::SessionSetting>,
     liq: bool,
     depth: bool,
     funding: bool,
     radar: bool,
     matrix: bool,
+    sweep: bool,
     bt_overlay: bool,
     book_group: u8,
     drawings: bool,
     log_scale: bool,
+    percent: bool,
     crosshair: bool,
     ruler: bool,
     search: bool,
@@ -60,21 +66,33 @@ struct Opts {
     help: bool,
     indexed: bool,
     text: bool,
-    zoom: Option<usize>,
+    pitch: Option<usize>,
+    /// Number of candles merged into one column (the time zoom's merge step)
+    agg: Option<usize>,
+    /// UI language (`--lang en|tr`); English is the default
+    lang: Option<tui_btc::i18n::Lang>,
+    price_zoom: Option<i32>,
+    price_pan: Option<f64>,
+    range: bool,
+    daterange: bool,
+    /// A bar replay, this many candles before the newest one
+    replay: Option<usize>,
     empty: bool,
     error: bool,
 }
 
-const USAGE: &str = "kullanım: snapshot <W>x<H> <çıkış.html> [--live S] [--symbol N] [--tf N] \
-[--theme AD] [--split 1|2|4|mtf] [--mode mum|ha|cizgi] [--sub rsi|macd|cvd] [--bb] [--ema] [--vwap] \
-[--vpvr] [--fib] [--supertrend] [--div] [--ichi] [--structure] [--sessions] [--liq] [--bt-overlay] \
-[--matrix] [--book-group N] [--drawings] [--log] [--crosshair] [--ruler] [--search] [--scanner] \
+const USAGE: &str = "usage: snapshot <W>x<H> <out.html> [--live S] [--symbol N] [--tf N] \
+[--theme NAME] [--split 1|2|4|mtf] [--mode candles|ha|line|renko|lb|kagi|pf|range|volume] [--unit-size renko=250] \
+[--sub off|rsi|macd|cvd|stoch|oi] [--bb] [--ema] [--vwap] \
+[--vpvr] [--fib] [--supertrend] [--div] [--ichi] [--structure] [--sessions] [--session NAME=HH:MM-HH:MM:zone] \
+[--liq] [--bt-overlay] \
+[--matrix] [--sweep] [--book-group N] [--pitch N] [--agg N] [--lang en|tr] [--price-zoom N] [--price-pan F] [--range] [--daterange] [--replay N] [--drawings] [--log] [--percent] [--crosshair] [--ruler] [--search] [--scanner] \
 [--portfolio] [--backtest] [--heatmap] [--corr] [--exchanges] [--depth] [--funding] [--radar] \
 [--paper] [--ind] [--cmd] [--alert] [--position] [--help] [--256] [--text]";
 
 fn number(arg: Option<String>, flag: &str) -> Result<usize, String> {
     arg.and_then(|v| v.parse().ok())
-        .ok_or_else(|| format!("{flag} için sayı gerekli"))
+        .ok_or_else(|| format!("{flag} requires a number"))
 }
 
 fn parse() -> Result<Opts, String> {
@@ -94,6 +112,7 @@ fn parse() -> Result<Opts, String> {
         theme: ThemeId::Binance,
         layout: LayoutMode::Single,
         mode: ChartMode::Candles,
+        unit_size: None,
         sub_pane: SubPane::None,
         bb: false,
         ema: false,
@@ -105,15 +124,18 @@ fn parse() -> Result<Opts, String> {
         ichi: false,
         structure: false,
         sessions: false,
+        session: None,
         liq: false,
         depth: false,
         funding: false,
         radar: false,
         matrix: false,
+        sweep: false,
         bt_overlay: false,
         book_group: 0,
         drawings: false,
         log_scale: false,
+        percent: false,
         crosshair: false,
         ruler: false,
         search: false,
@@ -131,7 +153,14 @@ fn parse() -> Result<Opts, String> {
         help: false,
         indexed: false,
         text: false,
-        zoom: None,
+        pitch: None,
+        agg: None,
+        lang: None,
+        price_zoom: None,
+        price_pan: None,
+        range: false,
+        daterange: false,
+        replay: None,
         empty: false,
         error: false,
     };
@@ -143,22 +172,35 @@ fn parse() -> Result<Opts, String> {
             "--symbol" => opts.symbol = Some(number(next(), "--symbol")?),
             "--tf" => opts.tf = Some(number(next(), "--tf")?),
             "--theme" => {
-                let v = next().ok_or("--theme için ad gerekli")?;
-                opts.theme = ThemeId::parse(&v).ok_or_else(|| format!("bilinmeyen tema: {v}"))?;
+                let v = next().ok_or("--theme requires a name")?;
+                opts.theme = ThemeId::parse(&v).ok_or_else(|| format!("unknown theme: {v}"))?;
             }
             "--split" => {
-                let v = next().ok_or("--split için 1/2/4/mtf gerekli")?;
+                let v = next().ok_or("--split requires 1/2/4/mtf")?;
                 opts.layout =
-                    LayoutMode::parse(&v).ok_or_else(|| format!("geçersiz düzen: {v}"))?;
+                    LayoutMode::parse(&v).ok_or_else(|| format!("invalid layout: {v}"))?;
             }
             "--mode" => {
-                let v = next().ok_or("--mode için mum/ha/cizgi gerekli")?;
-                opts.mode = ChartMode::parse(&v).ok_or_else(|| format!("geçersiz mod: {v}"))?;
+                let v = next()
+                    .ok_or("--mode requires candles/ha/line/renko/lb/kagi/pf/range/volume")?;
+                opts.mode = ChartMode::parse(&v).ok_or_else(|| format!("invalid mode: {v}"))?;
+            }
+            "--unit-size" => {
+                // `renko=250`, `kagi=2x`, `vbar=50000`; Line Break has no unit size
+                let v = next().ok_or("--unit-size requires chart=size, for example renko=250")?;
+                let (chart, arg) = v
+                    .split_once('=')
+                    .ok_or_else(|| format!("--unit-size requires chart=size: {v}"))?;
+                let price = ChartMode::parse(chart)
+                    .and_then(ChartMode::price_chart)
+                    .filter(|price| *price != PriceChart::LineBreak)
+                    .ok_or_else(|| format!("--unit-size names no chart with a size: {chart}"))?;
+                opts.unit_size = Some((price, arg.to_string()));
             }
             "--sub" => {
-                let v = next().ok_or("--sub için rsi/macd/cvd/stoch/oi gerekli")?;
+                let v = next().ok_or("--sub requires rsi/macd/cvd/stoch/oi")?;
                 opts.sub_pane =
-                    SubPane::parse(&v).ok_or_else(|| format!("geçersiz alt bölme: {v}"))?;
+                    SubPane::parse(&v).ok_or_else(|| format!("invalid sub-pane: {v}"))?;
             }
             "--bb" => opts.bb = true,
             "--ema" => opts.ema = true,
@@ -170,12 +212,37 @@ fn parse() -> Result<Opts, String> {
             "--ichi" => opts.ichi = true,
             "--structure" => opts.structure = true,
             "--sessions" => opts.sessions = true,
+            "--session" => {
+                // `--session FRA=09:00-17:30:utc`: a session of the settings; its clock is
+                // optional and the machine's when it is left out
+                const NEEDS: &str = "--session needs NAME=HH:MM-HH:MM[:zone]";
+                let v = next().ok_or(NEEDS)?;
+                let (name, span) = v.split_once('=').ok_or(NEEDS)?;
+                let (start, end) = span.split_once('-').ok_or(NEEDS)?;
+                let digits = |c: char| c.is_ascii_digit();
+                let (end, zone) = match end.rsplit_once(':') {
+                    Some((clock, zone)) if !zone.is_empty() && !zone.starts_with(digits) => {
+                        (clock, Some(zone))
+                    }
+                    _ => (end, None),
+                };
+                opts.session = Some(tui_btc::sessions::SessionSetting {
+                    name: name.into(),
+                    start: start.into(),
+                    end: end.into(),
+                    zone: zone.map_or(tui_btc::sessions::Zone::Local, |z| {
+                        tui_btc::sessions::Zone::parse(z).unwrap_or(tui_btc::sessions::Zone::Local)
+                    }),
+                });
+            }
             "--liq" => opts.liq = true,
             "--matrix" => opts.matrix = true,
+            "--sweep" => opts.sweep = true,
             "--bt-overlay" => opts.bt_overlay = true,
             "--book-group" => opts.book_group = number(next(), "--book-group")?.min(4) as u8,
             "--drawings" => opts.drawings = true,
             "--log" => opts.log_scale = true,
+            "--percent" => opts.percent = true,
             "--crosshair" => opts.crosshair = true,
             "--ruler" => opts.ruler = true,
             "--search" => opts.search = true,
@@ -193,13 +260,38 @@ fn parse() -> Result<Opts, String> {
             "--cmd" => opts.cmd = true,
             "--alert" => opts.alert = true,
             "--position" => opts.position = true,
-            "--zoom" => opts.zoom = Some(number(next(), "--zoom")?),
+            "--pitch" => opts.pitch = Some(number(next(), "--pitch")?),
+            "--agg" => opts.agg = Some(number(next(), "--agg")?),
+            "--lang" => {
+                let v = next().ok_or("--lang needs a language (en or tr)")?;
+                opts.lang = Some(
+                    tui_btc::i18n::Lang::parse(&v)
+                        .ok_or_else(|| format!("--lang: invalid language {v}"))?,
+                );
+            }
+            "--price-zoom" => {
+                let v = next().ok_or("--price-zoom needs a number")?;
+                opts.price_zoom = Some(
+                    v.parse()
+                        .map_err(|_| format!("--price-zoom: invalid number {v}"))?,
+                );
+            }
+            "--price-pan" => {
+                let v = next().ok_or("--price-pan needs a number")?;
+                opts.price_pan = Some(
+                    v.parse()
+                        .map_err(|_| format!("--price-pan: invalid number {v}"))?,
+                );
+            }
+            "--range" => opts.range = true,
+            "--daterange" => opts.daterange = true,
+            "--replay" => opts.replay = Some(number(next(), "--replay")?),
             "--text" => opts.text = true,
             "--empty" => opts.empty = true,
             "--error" => opts.error = true,
             "--help" => opts.help = true,
             "--256" => opts.indexed = true,
-            other => return Err(format!("bilinmeyen seçenek: {other}\n{USAGE}")),
+            other => return Err(format!("unknown option: {other}\n{USAGE}")),
         }
     }
     Ok(opts)
@@ -224,8 +316,11 @@ fn build_app(opts: &Opts) -> App {
             let mut app = App::new();
             if opts.error {
                 app.series_mut(app.symbol, app.timeframe).error =
-                    Some("istek gönderilemedi: bağlantı zaman aşımı".to_string());
-                app.last_error = Some(("istek gönderilemedi".to_string(), tui_btc::app::now_ms()));
+                    Some("request could not be sent: timed out".to_string());
+                app.last_error = Some((
+                    "request could not be sent".to_string(),
+                    tui_btc::app::now_ms(),
+                ));
             }
             return app;
         }
@@ -239,7 +334,12 @@ fn build_app(opts: &Opts) -> App {
     }
     app.view.theme = opts.theme;
     app.view.layout = opts.layout;
-    app.view.chart_mode = opts.mode;
+    app.set_chart_mode(opts.mode);
+    if let Some((chart, arg)) = &opts.unit_size
+        && let Err(text) = app.set_unit_size(*chart, arg)
+    {
+        eprintln!("{text}");
+    }
     app.view.sub_pane = opts.sub_pane;
     app.view.show_bb = opts.bb;
     app.view.show_ema = opts.ema;
@@ -251,18 +351,74 @@ fn build_app(opts: &Opts) -> App {
     app.view.show_ichimoku = opts.ichi;
     app.view.show_structure = opts.structure;
     app.view.show_sessions = opts.sessions;
+    // The session of the settings is drawn next to the built-in ones
+    if let Some(session) = opts
+        .session
+        .as_ref()
+        .and_then(tui_btc::sessions::SessionSetting::session)
+    {
+        app.sessions.push(session);
+        app.view.show_sessions = true;
+    }
     app.view.show_liq = opts.liq;
+    if opts.liq {
+        // A few forced liquidations in the newest candles: two of long positions under the
+        // price, one of a short position over it
+        let at = [
+            (3, 120_000.0, true),
+            (9, 20_000.0, false),
+            (16, 250_000.0, true),
+        ];
+        let prints: Vec<(i64, f64, f64, bool)> = at
+            .iter()
+            .filter_map(|(back, amount, sell)| {
+                let c = app.cur().candles.len().checked_sub(*back)?;
+                let c = app.cur().candles.get(c)?;
+                let price = if *sell { c.low - 6.0 } else { c.high + 6.0 };
+                Some((c.open_time + 20_000, price, *amount, *sell))
+            })
+            .collect();
+        let sym = app.symbol;
+        let pair = app.info().pair.clone();
+        for (ts, price, amount, sell) in prints {
+            app.liquidations[sym].push_front(Liquidation {
+                symbol: pair.clone(),
+                price,
+                qty: 1.0,
+                quote_qty: amount,
+                ts,
+                sell,
+            });
+        }
+    }
     app.view.backtest_overlay = opts.bt_overlay.then_some(StrategyId::Supertrend);
     app.view.book_group = opts.book_group;
     app.view.log_scale = opts.log_scale;
+    app.view.percent_scale = opts.percent;
 
     if opts.alert {
         let pair = app.info().pair.clone();
         let p = app.ticker().price;
         app.add_alert(&pair, p * 1.003);
+        // The newer kinds: a volume spike and a chart turn that repeat, an EMA cross
+        for (kind, target, repeat) in [
+            (AlertKind::VolSpike, 3.0, true),
+            (AlertKind::EmaCross, 0.0, false),
+            (AlertKind::Turn, 0.0, true),
+        ] {
+            app.add_alert_with(
+                &pair,
+                kind,
+                target,
+                AlertOptions {
+                    repeat,
+                    lifetime_ms: None,
+                },
+            );
+        }
         app.modal = Modal::Alert {
-            input: "rsi>70".to_string(),
-            selected: 0,
+            input: "rsi>70 2h".to_string(),
+            selected: 1,
         };
     } else if opts.position {
         let pair = app.info().pair.clone();
@@ -303,10 +459,11 @@ fn build_app(opts: &Opts) -> App {
             sl: None,
         });
         app.modal = Modal::Portfolio { cursor: 0 };
-    } else if opts.backtest || opts.matrix {
+    } else if opts.backtest || opts.matrix || opts.sweep {
         app.modal = Modal::Backtest {
             strategy: StrategyId::Supertrend,
             matrix: opts.matrix,
+            sweep: opts.sweep,
         };
     } else if opts.heatmap {
         app.modal = Modal::Heatmap { cursor: 2 };
@@ -372,7 +529,7 @@ fn render(app: &App, theme: &Theme, size: (u16, u16)) -> (Buffer, tui_btc::ui::H
     let mut hits = ui::HitAreas::default();
     terminal
         .draw(|frame| hits = ui::draw(frame, app, theme))
-        .expect("çizim");
+        .expect("draw");
     (terminal.backend().buffer().clone(), hits)
 }
 
@@ -384,18 +541,48 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // The language is selected before the messages formed while the sample data is built
+    if let Some(lang) = opts.lang {
+        tui_btc::i18n::set_lang(lang);
+    }
     let theme = Theme::for_id(opts.theme, !opts.indexed);
     let mut app = build_app(&opts);
 
-    if let Some(n) = opts.zoom {
-        app.view.visible = n;
-        app.view.zoomed = true;
+    if let Some(p) = opts.pitch {
+        app.view.pitch = p.clamp(tui_btc::app::MIN_PITCH, tui_btc::app::MAX_PITCH);
     }
+    if let Some(a) = opts.agg {
+        // Merging works only on single-column candles
+        app.view.agg = a.max(1);
+        app.view.pitch = tui_btc::app::MIN_PITCH;
+    }
+    if opts.range {
+        // History range view: 2024-03-10 → 2024-03-15 (the candles are sample data)
+        let s = app.series_mut(app.symbol, app.timeframe);
+        s.range = Some((1_710_072_000_000, 1_710_504_000_000));
+        s.loaded = true;
+    }
+    if opts.daterange {
+        app.modal = Modal::DateRange {
+            fields: ["2024-03-10".into(), "2024-03-15 00:00".into()],
+            tab: 0,
+            error: None,
+        };
+    }
+
+    // A bar replay plays; it is started once the window is known
+    let replay = opts.replay;
 
     {
         let (_, hits) = render(&app, &theme, opts.size);
         if let Some(g) = hits.geom {
-            app.sync_auto_zoom(g.plot.width);
+            app.sync_visible(g.plot.width);
+            if let Some(steps) = opts.price_zoom {
+                app.zoom_price(-steps, None, g.start, g.n);
+            }
+            if let Some(fraction) = opts.price_pan {
+                app.pan_price(fraction, g.start, g.n);
+            }
             if opts.crosshair {
                 app.view.hover = Some((
                     g.plot.x + g.plot.width * 3 / 5,
@@ -430,6 +617,10 @@ fn main() {
             }
         }
     }
+    if let Some(back) = replay {
+        app.start_replay(Some(back));
+        app.replay_play(tui_btc::app::now_ms());
+    }
 
     let (buffer, hits) = render(&app, &theme, opts.size);
     if opts.text {
@@ -442,11 +633,11 @@ fn main() {
         }
     }
     if let Err(e) = std::fs::write(&opts.out, buffer_to_html(&buffer, &theme)) {
-        eprintln!("yazılamadı {}: {e}", opts.out);
+        eprintln!("could not write {}: {e}", opts.out);
         std::process::exit(1);
     }
     eprintln!(
-        "{} · {} · {} mum · tema: {} · {}x{} · grafik: {} · {}",
+        "{} · {} · {} candles · theme: {} · {}x{} · chart: {} · {}",
         app.info().pair,
         app.tf().label,
         app.total(),

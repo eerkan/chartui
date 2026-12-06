@@ -1,0 +1,40 @@
+# Continuous integration: the four checks of AGENTS.md on macOS and Ubuntu, on the newest
+# stable toolchain; and a build and a test run on the oldest toolchain the package declares
+# (`rust-version` in Cargo.toml), so that the claim of the documentation stays true.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    name: Checks on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # Both systems run to the end: one failing job does not cancel the other
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-features --no-fail-fast
+      - run: cargo doc --no-deps --all-features
+
+  minimum-toolchain:
+    name: Build and test on Rust 1.88
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --all-features
+      - run: cargo test --locked --all-features --no-fail-fast

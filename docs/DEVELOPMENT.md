@@ -1,0 +1,140 @@
+# Development
+
+> This file is part of the documentation set indexed in [docs/README.md](README.md). When you
+> change anything it describes, update it in the same change; the checklist is in
+> [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
+
+How to build, check and run tui-btc, and which conventions the code follows. Testing has its own
+page: [Testing](TESTING.md).
+
+## Prerequisites
+
+| Tool | Needed for |
+| --- | --- |
+| Rust toolchain, 1.88 or newer (`rust-version` in `Cargo.toml`), with `rustfmt` and `clippy` | Building, formatting, linting. Cargo's `bin` directory must be on `PATH`. |
+| Python 3 (standard library only) | The live smoke test, `scripts/smoke.py`. |
+| Google Chrome | Only for `scripts/html2png.sh`, the screenshots of the visual review. |
+| A network | Live data, the smoke test, the ignored `live_…` tests. Everything else works offline. |
+
+The app runs on macOS and Linux. The desktop notification uses `osascript` and exists on macOS
+only; elsewhere an alert is the terminal bell.
+
+## Build and run
+
+```sh
+cargo build --release
+cargo run --release -- SOLUSDT --tf 1d          # any command-line options after --
+cargo install --path . --locked --force         # installs the `tui-btc` binary into Cargo's bin directory
+```
+
+The release profile uses link-time optimisation, one codegen unit and stripped symbols.
+
+## Checks
+
+Run all four before you call anything done:
+
+```sh
+cargo fmt --all -- --check                                # format; `cargo fmt --all` fixes it
+cargo clippy --all-targets --all-features -- -D warnings  # lints: every warning is an error
+cargo test --all-features --no-fail-fast                  # unit, integration, screen and doc tests
+cargo doc --no-deps --all-features                        # no broken-link warning expected
+```
+
+GitHub Actions runs them on macOS and Ubuntu for every push and pull request, on the newest
+stable toolchain; the workflow is `.github/workflows/ci.yml`. A second job builds and tests on
+the oldest toolchain the package declares (`rust-version` in `Cargo.toml`), so that the
+prerequisite above stays true. `tests/docs.rs` fails when the workflow stops running one of the
+four checks or names another toolchain than the manifest.
+
+## Feature flag
+
+| Feature | Effect |
+| --- | --- |
+| `dev` | Builds `src/sample.rs` (seeded sample data) and the `snapshot` example. |
+
+Only tests and examples use it: the package dev-depends on itself with `features = ["dev"]`.
+The feature never reaches an installed binary.
+
+## Developer tools
+
+| Tool | What it does |
+| --- | --- |
+| `examples/snapshot.rs` | Draws one frame from sample data and writes it as a self-contained HTML file. Every window, layout and overlay has a flag; `--help` lists them. `--lang tr` draws the Turkish interface; `--session FRA=09:00-17:30:utc` adds a session of the settings; `--replay N` starts a bar replay `N` candles before the newest one. |
+| `examples/probe.rs` | Connects to the exchange's live streams for a few seconds and counts the messages per stream: shows which streams arrive in your region. |
+| `scripts/html2png.sh` | Converts the HTML of `snapshot` to PNG with headless Chrome. |
+| `scripts/smoke.py` | The live smoke test: drives the real binary in a pseudo terminal. |
+
+```sh
+cargo build --features dev --example snapshot
+./target/debug/examples/snapshot 160x44 /tmp/screen.html --ichi --structure --funding
+./target/debug/examples/snapshot 160x44 /tmp/screen-tr.html --lang tr --daterange
+scripts/html2png.sh /tmp/screen.html /tmp/screen.png
+cargo run --example probe -- 30
+```
+
+## Running the app by hand without touching your settings
+
+While developing you start the binary often. Keep it away from the real settings:
+
+```sh
+TUI_BTC_NO_CONFIG=1 ./target/release/tui-btc              # do not read or save anything
+TUI_BTC_CONFIG=/tmp/copy.toml ./target/release/tui-btc    # a copy of the settings file
+./target/release/tui-btc --no-config
+```
+
+Without one of these, a key you press in a test run (a theme, the language, the timeframe) is
+written into `~/.config/tui-btc/config.toml` at the next save.
+
+## Workflow for a change
+
+1. **Look at the code first.** Read the module you are going to change and its test file. The
+   map of the code is in [Architecture](ARCHITECTURE.md).
+2. **Write the test before the fix** when you fix a defect, and see it fail. For a new feature,
+   write the test together with the code.
+3. **Keep the user's language rule.** All text shown to the user is English in the source and
+   goes through `t!`; Turkish lives only in the translation table. See [I18N](I18N.md).
+4. **Run the four checks.**
+5. **For anything that draws:** export frames with `snapshot` in both languages, at a large and
+   a small size, convert them and look at them. Add the new state to
+   `tests/common/render_states.rs`.
+6. **For anything in the event loop, the input or the live data:** run the smoke test against a
+   release build. A new smoke check has to be seen failing on the old build first.
+7. **Update the documentation** in the same change; the list is in
+   [AGENTS.md](../AGENTS.md#keeping-the-documentation-current). `tests/docs.rs` tells you what
+   you forgot.
+8. **Do not commit** unless the maintainer asked for it.
+
+## Version bump
+
+The version lives in one place: `version` in `Cargo.toml`. `Cargo.lock` follows at the next
+cargo command, and `tui_btc::VERSION` picks the value up at compile time for `--version`, the
+help screen, the bottom bar and the `:version` command.
+
+1. Change `version` in `Cargo.toml`.
+2. Add an entry at the top of [CHANGELOG.md](../CHANGELOG.md). `tests/docs.rs` fails when the
+   newest entry is not the current version.
+3. Run the checks, rebuild and install: `cargo install --path . --locked --force`.
+
+## Code conventions
+
+- **Rust 2024 edition.** Let chains and the newest std APIs are available.
+- **English everywhere:** identifiers, comments, doc comments, tests, documentation, scripts.
+  Turkish letters are allowed only in `src/i18n/catalog.rs` and a documented allowlist.
+- **No panics.** `unsafe_code = "forbid"`; `unwrap`, `expect`, `panic!`, `todo!`,
+  `unimplemented!` and `unreachable!` are denied outside tests and examples. Errors are
+  `Option`/`Result`.
+- **Lints.** `clippy::all` and `clippy::pedantic` are warnings, and `-D warnings` makes them
+  errors. The justified exceptions are in the `[lints]` section of `Cargo.toml`; a new
+  `#[allow]` gets a reason next to it.
+- **Documentation is part of the API.** Every public item has a doc comment (`missing_docs`),
+  every public type derives `Debug`. Wrap identifiers, paths and field names in backticks in doc
+  comments: a bare `[0]` breaks `cargo doc`.
+- **Pure functions return their result.** `#[must_use]` marks them. Drawing functions take `&App`.
+- **Tests go to `tests/<module>.rs`** when they can use the public API; see
+  [Testing](TESTING.md#rules-for-writing-a-test).
+- **Text for the user** goes through `t!("…")` with an entry in the translation table; commands,
+  their arguments and values are never translated.
+- **No wide or emoji characters** in anything the app writes.
+- **Split by topic.** A new window gets its own file under `src/ui/`; helpers shared inside a
+  module are `pub(super)`. Add the file to the module map in
+  [Architecture](ARCHITECTURE.md#module-map).

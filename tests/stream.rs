@@ -1,4 +1,4 @@
-//! `stream` modülünün genel API'si üzerinden davranışını sınayan entegrasyon testleri.
+//! Integration tests exercising the behavior through the public API of the `stream` module.
 
 use tui_btc::app::{App, Level, Ticker};
 use tui_btc::stream::*;
@@ -98,4 +98,42 @@ fn unknown_symbol_is_ignored() {
     assert_eq!(handle_message(&mut app, msg), Feed::Trade);
     assert!(app.series.is_empty());
     assert!(app.tape.iter().all(std::collections::VecDeque::is_empty));
+}
+
+#[test]
+fn placeholder_zero_trades_leave_the_chart_untouched() {
+    // Message captured from the real stream on 2026-12-05: Binance occasionally sends a
+    // placeholder "trade" event with a zero price and quantity and the order type NA. Counted as
+    // a trade, it reset the last candle's low and close, drawing a giant spike down to zero.
+    let raw = r#"{"stream":"btcusdt@trade","data":{"e":"trade","E":1796477651634,"T":1796477651634,"s":"BTCUSDT","t":8439228159,"p":"0","q":"0","X":"NA","m":true,"st":1}}"#;
+    let mut app = app();
+    let boundary = tui_btc::app::now_ms().div_euclid(60_000) * 60_000;
+    app.series_mut(0, tui_btc::app::TF_1M).candles = vec![tui_btc::app::Candle {
+        open_time: boundary,
+        open: 61_000.0,
+        high: 61_100.0,
+        low: 60_900.0,
+        close: 61_050.0,
+        ..Default::default()
+    }];
+    app.series_mut(0, tui_btc::app::TF_1M).loaded = true;
+
+    // The event type is known (the connection is live) but nothing is written anywhere
+    assert_eq!(handle_message(&mut app, raw), Feed::Trade);
+    let c = app.series(0, tui_btc::app::TF_1M).unwrap().candles[0];
+    assert_eq!(
+        (c.high, c.low, c.close),
+        (61_100.0, 60_900.0, 61_050.0),
+        "the candle is not touched"
+    );
+    assert_eq!(
+        app.tickers[0].price, 61_000.0,
+        "the price summary does not change"
+    );
+    assert_eq!(app.tickers[0].low, 59_900.0, "the 24h low is not reset");
+    assert!(app.tape[0].is_empty(), "does not enter the trade tape");
+    assert!(
+        app.series(0, tui_btc::app::TF_1S).is_none(),
+        "no 1s series is created"
+    );
 }

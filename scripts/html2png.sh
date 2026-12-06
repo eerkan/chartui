@@ -1,26 +1,26 @@
 #!/bin/sh
-# `snapshot` örneğinin ürettiği HTML'i PNG'ye çevirir (arka planda Chrome).
+# Converts the HTML written by the `snapshot` example to PNG (Chrome in the background).
 #
-#   kullanım: scripts/html2png.sh <giriş.html> <çıkış.png> [ölçek]
+#   usage: scripts/html2png.sh <input.html> <output.png> [scale]
 #
-# Ölçek 2 olduğunda görüntü iki kat çözünürlükte üretilir (varsayılan).
+# With scale 2 the image is rendered at twice the resolution (the default).
 set -eu
 
 in=$1
 out=$2
 scale=${3:-2}
 
-# Dosya adındaki hücre boyutunu oku: "<!-- tui-btc snapshot: 200x52 hücre, 9x18 px -->"
-size=$(sed -n 's/.*snapshot: \([0-9]*\)x\([0-9]*\) hücre, \([0-9]*\)x\([0-9]*\) px.*/\1 \2 \3 \4/p' "$in")
-[ -n "$size" ] || { echo "bu bir tui-btc snapshot dosyası değil: $in" >&2; exit 1; }
+# Read the cell size from the file: "<!-- tui-btc snapshot: 200x52 cells, 9x18 px -->"
+size=$(sed -n 's/.*snapshot: \([0-9]*\)x\([0-9]*\) cells, \([0-9]*\)x\([0-9]*\) px.*/\1 \2 \3 \4/p' "$in")
+[ -n "$size" ] || { echo "not a tui-btc snapshot file: $in" >&2; exit 1; }
 set -- $size
 width=$(( $1 * $3 ))
 height=$(( $2 * $4 ))
 
 chrome=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
-[ -x "$chrome" ] || { echo "Chrome bulunamadı: $chrome (CHROME=... ile yol verin)" >&2; exit 1; }
+[ -x "$chrome" ] || { echo "Chrome not found: $chrome (set the path with CHROME=...)" >&2; exit 1; }
 
-# Kullanıcının gerçek Chrome profilinden bağımsız, geçici bir profille çalış
+# Run with a temporary profile, independent of the user's real Chrome profile
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 

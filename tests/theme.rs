@@ -1,4 +1,4 @@
-//! `theme` modülünün genel API'si üzerinden davranışını sınayan entegrasyon testleri.
+//! Integration tests exercising the behavior through the public API of the `theme` module.
 
 use ratatui::style::Color;
 use tui_btc::theme::*;
@@ -53,5 +53,5 @@ fn theme_id_cycles_and_parses() {
         cur = cur.next();
     }
     assert_eq!(cur, ThemeId::Binance);
-    assert_eq!(ThemeId::parse("bilinmeyen"), None);
+    assert_eq!(ThemeId::parse("unknown"), None);
 }

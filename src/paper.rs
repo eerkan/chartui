@@ -1,7 +1,7 @@
-//! Gerçekçi Paper Trading simülatörü ve İşlem Günlüğü (`~/.config/tui-btc/paper.toml`).
+//! Realistic paper trading simulator and journal (`~/.config/tui-btc/paper.toml`).
 //!
-//! Sanal bakiye ($10,000), piyasa ve limit Long/Short emirleri, canlı fiyatta otomatik
-//! TP / SL / Likidasyon tetiklenmesi, kapalı işlem günlüğü ve bakiye eğrisi (equity curve).
+//! Virtual balance ($10,000), market and limit Long/Short orders, automatic TP / SL /
+//! liquidation triggering at the live price, a closed-trade journal and an equity curve.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,71 +10,72 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{Position, Side, now_ms};
 use crate::num::is_pos;
+use crate::t;
 
 const DEFAULT_BALANCE: f64 = 10_000.0;
 const TAKER_FEE: f64 = 0.0004;
 
-/// Bekleyen limit emir.
+/// A pending limit order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PaperOrder {
-    /// Çift adı
+    /// Pair name
     pub symbol: String,
-    /// Yön
+    /// Direction
     pub side: Side,
-    /// Limit fiyatı
+    /// Limit price
     pub limit_price: f64,
-    /// Miktar (baz varlık)
+    /// Quantity (base asset)
     pub qty: f64,
-    /// Kaldıraç
+    /// Leverage
     pub leverage: f64,
-    /// Take-profit fiyatı
+    /// Take-profit price
     pub tp: Option<f64>,
-    /// Stop-loss fiyatı
+    /// Stop-loss price
     pub sl: Option<f64>,
-    /// Emrin açıldığı an (Unix ms)
+    /// Time the order was placed (Unix ms)
     pub created_at: i64,
 }
 
-/// Kapanmış işlemin kaydı.
+/// Record of a closed trade.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JournalEntry {
-    /// Çift adı
+    /// Pair name
     pub symbol: String,
-    /// Yön
+    /// Direction
     pub side: Side,
-    /// Giriş fiyatı
+    /// Entry price
     pub entry: f64,
-    /// Çıkış fiyatı
+    /// Exit price
     pub exit: f64,
-    /// Miktar (baz varlık)
+    /// Quantity (base asset)
     pub qty: f64,
-    /// Kaldıraç
+    /// Leverage
     pub leverage: f64,
-    /// Net `PnL` (USDT, komisyon sonrası)
+    /// Net `PnL` (USDT, after fees)
     pub pnl: f64,
-    /// Getiri yüzdesi
+    /// Return percentage
     pub roe_pct: f64,
-    /// Kapanış nedeni
+    /// Close reason
     pub reason: String,
-    /// Kapanış anı (Unix ms)
+    /// Close time (Unix ms)
     pub closed_at: i64,
 }
 
-/// Kağıt (simülasyon) hesabı: bakiye, açık pozisyonlar, bekleyen emirler ve günlük.
+/// Paper (simulated) account: balance, open positions, pending orders, and journal.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PaperAccount {
-    /// Güncel bakiye (USDT)
+    /// Current balance (USDT)
     pub balance: f64,
-    /// Başlangıç bakiyesi
+    /// Initial balance
     pub initial_balance: f64,
-    /// Açık pozisyonlar
+    /// Open positions
     pub positions: Vec<Position>,
-    /// Bekleyen limit emirler
+    /// Pending limit orders
     pub orders: Vec<PaperOrder>,
-    /// Kapanmış işlemler
+    /// Closed trades
     pub journal: Vec<JournalEntry>,
-    /// Bakiye eğrisi örnekleri
+    /// Equity curve samples
     pub equity_history: Vec<f64>,
 }
 
@@ -91,57 +92,74 @@ impl Default for PaperAccount {
     }
 }
 
+/// Close reason: liquidation. The value written to the journal does not depend on the language;
+/// [`reason_label`] translates it on screen.
+pub const REASON_LIQ: &str = "LIQ";
+/// Close reason: the user closed the position by hand.
+pub const REASON_MANUAL: &str = "MANUAL";
+
+/// The on-screen form of a journal's close reason (`"LIQ"`, `"TP"`, `"SL"`). The Turkish labels
+/// `LİK` and `Manuel` written by earlier versions are understood too, so journals saved then read
+/// as before.
+#[must_use]
+pub fn reason_label(reason: &str) -> String {
+    match reason {
+        // The neutral values are uppercase (`MANUAL`); the display labels are not. The Turkish
+        // labels were written by the versions before the journal became language-neutral.
+        REASON_LIQ | "LİK" => crate::i18n::tr("LIQ"),
+        REASON_MANUAL | "Manuel" => crate::i18n::tr("Manual"),
+        other => crate::i18n::tr(other),
+    }
+    .to_string()
+}
+
 impl PaperAccount {
-    /// Defter dosyasının yolu: `TUI_BTC_PAPER` ayarlıysa o, yoksa `~/.config/tui-btc/paper.toml`;
-    /// `HOME` yoksa `None`.
+    /// Path of the journal file: `TUI_BTC_PAPER` if set, otherwise `~/.config/tui-btc/paper.toml`;
+    /// `None` if `HOME` is unset.
     pub fn default_path() -> Option<PathBuf> {
-        if let Ok(p) = std::env::var("TUI_BTC_PAPER")
-            && !p.trim().is_empty()
-        {
-            return Some(PathBuf::from(p));
-        }
-        let home = std::env::var_os("HOME")?;
-        Some(
-            PathBuf::from(home)
-                .join(".config")
-                .join("tui-btc")
-                .join("paper.toml"),
-        )
+        crate::persist::user_path("TUI_BTC_PAPER", "paper.toml")
     }
 
-    /// Defteri okur; okunamaz ya da ayrıştırılamazsa `None`.
+    /// Parses the TOML text; missing fields take their default values, `None` on failure.
+    pub fn parse(text: &str) -> Option<Self> {
+        toml::from_str(text).ok()
+    }
+
+    /// Reads the journal; `None` if it cannot be read or parsed. See [`PaperAccount::load`] for
+    /// safe loading that keeps a corrupt file from being overwritten by the next save.
     pub fn load_from(path: &Path) -> Option<Self> {
-        let txt = fs::read_to_string(path).ok()?;
-        toml::from_str(&txt).ok()
+        Self::parse(&fs::read_to_string(path).ok()?)
     }
 
-    /// Defteri TOML olarak dosyaya yazar.
+    /// Loads the journal safely: if the file is missing or empty, a default account is returned;
+    /// a corrupt file is backed up and a warning to show the user is prepared.
+    pub fn load(path: &Path) -> crate::persist::Loaded<Self> {
+        crate::persist::load_or_default(path, Self::parse)
+    }
+
+    /// Writes the journal to a file as TOML.
     ///
     /// # Errors
     ///
-    /// Üst dizin oluşturulamazsa ya da dosya yazılamazsa. İçerik önce geçici bir dosyaya yazılır, sonra ad değiştirilir.
+    /// If the parent directory cannot be created or the file cannot be written. The content is
+    /// first written to a temporary file, which is then renamed.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let body = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, body)?;
-        fs::rename(&tmp, path)?;
-        Ok(())
+        crate::persist::write_atomically(path, &body)
     }
 
-    /// Piyasa emriyle sanal pozisyon açar (teminat + komisyon düşer).
+    /// Opens a virtual position with a market order (margin + fee are deducted).
     ///
     /// # Errors
     ///
-    /// Sanal bakiye, teminat + komisyonu karşılamıyorsa; açıklama metni doğrudan kullanıcıya gösterilir.
+    /// If the virtual balance cannot cover the margin + fee; the message text is shown directly
+    /// to the user.
     pub fn open_market(&mut self, pos: Position) -> Result<(), String> {
         let margin = pos.margin();
         let fee = pos.entry * pos.qty * TAKER_FEE;
         if margin + fee > self.balance {
-            return Err(format!(
-                "Yetersiz sanal bakiye (gereken: ${:.2})",
+            return Err(t!(
+                "Insufficient paper balance (needed: ${:.2})",
                 margin + fee
             ));
         }
@@ -150,20 +168,20 @@ impl PaperAccount {
         Ok(())
     }
 
-    /// Bekleyen limit emir ekler (fiyat hedefe değince otomatik dolar).
+    /// Adds a pending limit order (fills automatically when the price touches the target).
     ///
     /// # Errors
     ///
-    /// Limit fiyatı ya da miktar pozitif değilse, kaldıraç 1'den küçükse.
+    /// If the limit price or quantity is not positive, or the leverage is less than 1.
     pub fn place_limit(&mut self, order: PaperOrder) -> Result<(), String> {
         if !(is_pos(order.limit_price) && is_pos(order.qty) && order.leverage >= 1.0) {
-            return Err("Geçersiz emir parametreleri".to_string());
+            return Err(t!("Invalid order parameters").to_string());
         }
         self.orders.push(order);
         Ok(())
     }
 
-    /// Açık pozisyonu belirli fiyattan ve nedenle kapatır; günlüğe kaydeder.
+    /// Closes an open position at the given price and reason; records it in the journal.
     pub fn close_position(
         &mut self,
         idx: usize,
@@ -175,14 +193,19 @@ impl PaperAccount {
         }
         let pos = self.positions.remove(idx);
         let margin = pos.margin();
-        let fee = exit_price * pos.qty * TAKER_FEE;
-        let pnl = pos.pnl(exit_price) - fee;
+        // Net `PnL`: entry and exit fees are deducted together so the journal amount equals the
+        // balance change. The loss cannot exceed the margin (isolated margin): the liquidation
+        // loss is at most the margin.
+        let entry_fee = pos.entry * pos.qty * TAKER_FEE;
+        let fees = entry_fee + exit_price * pos.qty * TAKER_FEE;
+        let pnl = pos.pnl(exit_price).max(-margin) - fees;
         let roe_pct = if margin > 0.0 {
             pnl / margin * 100.0
         } else {
             0.0
         };
-        self.balance = (self.balance + margin + pnl).max(0.0);
+        // The entry fee was deducted at open; on close it is added back together with the margin
+        self.balance = (self.balance + margin + entry_fee + pnl).max(0.0);
         let entry = JournalEntry {
             symbol: pos.symbol,
             side: pos.side,
@@ -203,15 +226,15 @@ impl PaperAccount {
         Some(entry)
     }
 
-    /// Yeni canlı fiyat geldiğinde bekleyen limit emirleri ve açık pozisyon TP/SL/LİK seviyelerini işler.
-    /// Dönüş: kullanıcıya gösterilecek olay mesajları.
+    /// Processes pending limit orders and the TP/SL/LIQ levels of open positions when a new live
+    /// price arrives. Returns: event messages to show the user.
     pub fn on_price(&mut self, pair: &str, price: f64) -> Vec<String> {
         let mut events = Vec::new();
         if !is_pos(price) {
             return events;
         }
 
-        // 1) Limit emirlerin dolumu
+        // 1) Filling of limit orders
         let mut i = 0;
         while i < self.orders.len() {
             let o = &self.orders[i];
@@ -231,20 +254,30 @@ impl PaperAccount {
                     tp: ord.tp,
                     sl: ord.sl,
                 };
-                if self.open_market(pos).is_ok() {
-                    events.push(format!(
-                        "PAPER LİMİT DOLDU: {} {} @ {:.2}",
-                        ord.symbol,
-                        ord.side.label(),
-                        ord.limit_price
-                    ));
-                }
+                let filled = self.open_market(pos);
+                // If the balance is insufficient the order cannot fill; report it as cancelled
+                // instead of dropping it silently
+                let head = t!(
+                    "PAPER LIMIT {}: {} {} @ {:.2}",
+                    if filled.is_ok() {
+                        t!("FILLED")
+                    } else {
+                        t!("CANCELLED")
+                    },
+                    ord.symbol,
+                    ord.side.label(),
+                    ord.limit_price
+                );
+                events.push(match filled {
+                    Ok(()) => head,
+                    Err(e) => format!("{head} — {e}"),
+                });
             } else {
                 i += 1;
             }
         }
 
-        // 2) Açık pozisyonların TP / SL / Likidasyon kontrolü
+        // 2) TP / SL / liquidation check on open positions
         let mut idx = 0;
         while idx < self.positions.len() {
             let p = &self.positions[idx];
@@ -256,7 +289,7 @@ impl PaperAccount {
             let reason = match p.side {
                 Side::Long => {
                     if price <= liq {
-                        Some("LİK")
+                        Some(REASON_LIQ)
                     } else if p.sl.is_some_and(|s| price <= s) {
                         Some("SL")
                     } else if p.tp.is_some_and(|t| price >= t) {
@@ -267,7 +300,7 @@ impl PaperAccount {
                 }
                 Side::Short => {
                     if price >= liq {
-                        Some("LİK")
+                        Some(REASON_LIQ)
                     } else if p.sl.is_some_and(|s| price >= s) {
                         Some("SL")
                     } else if p.tp.is_some_and(|t| price <= t) {
@@ -280,9 +313,11 @@ impl PaperAccount {
             if let Some(r) = reason {
                 if let Some(j) = self.close_position(idx, price, r) {
                     let sign = if j.pnl >= 0.0 { "+" } else { "-" };
-                    events.push(format!(
-                        "PAPER {r}: {} {sign}${:.2} ({:+.1}%)",
+                    events.push(t!(
+                        "PAPER {}: {} {}${:.2} ({:+.1}%)",
+                        reason_label(r),
                         j.symbol,
+                        sign,
                         j.pnl.abs(),
                         j.roe_pct
                     ));
@@ -294,7 +329,7 @@ impl PaperAccount {
         events
     }
 
-    /// Kârlı kapanan işlemlerin yüzdesi; işlem yoksa `0.0`.
+    /// Percentage of trades that closed in profit; `0.0` if there are no trades.
     pub fn win_rate(&self) -> f64 {
         if self.journal.is_empty() {
             return 0.0;
@@ -303,12 +338,12 @@ impl PaperAccount {
         wins as f64 / self.journal.len() as f64 * 100.0
     }
 
-    /// Toplam gerçekleşmiş `PnL` (USDT).
+    /// Total realized `PnL` (USDT).
     pub fn realized_pnl(&self) -> f64 {
         self.journal.iter().map(|j| j.pnl).sum()
     }
 
-    /// Hesabı başlangıç bakiyesine sıfırlar ve kayıtları temizler.
+    /// Resets the account to the initial balance and clears all records.
     pub fn reset(&mut self) {
         *self = Self::default();
     }

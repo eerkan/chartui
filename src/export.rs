@@ -1,4 +1,8 @@
-//! Veri ve grafik dışa aktarma: CSV (OHLCV + taker buy + CVD) ve bağımsız HTML ekran görüntüsü.
+//! Data and chart export: CSV (OHLCV + taker buy + CVD), a self-contained HTML screen snapshot
+//! and a PNG image of the screen.
+
+mod font;
+pub mod png;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -15,6 +19,7 @@ use ratatui::style::{Color, Modifier};
 use crate::app::App;
 use crate::indicators::cvd;
 use crate::paper::JournalEntry;
+use crate::t;
 use crate::theme::Theme;
 use crate::ui;
 
@@ -22,7 +27,7 @@ const CW: u16 = 9;
 const CH: u16 = 18;
 const FONT: u16 = 15;
 
-/// Dışa aktarma dizini: `TUI_BTC_EXPORT_DIR` > `~/Downloads` > sistem geçici dizini.
+/// Export directory: `TUI_BTC_EXPORT_DIR` > `~/Downloads` > system temp directory.
 fn export_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("TUI_BTC_EXPORT_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
@@ -46,27 +51,27 @@ fn default_filename(app: &App, ext: &str) -> PathBuf {
     export_dir().join(name)
 }
 
-/// Seçili serinin mumlarını (OHLCV, taker buy, delta, CVD) CSV olarak dışa aktarma dizinine
-/// yazar ve dosyanın yolunu döndürür.
+/// Writes the candles of the selected series (OHLCV, taker buy, delta, CVD) as CSV to the export
+/// directory and returns the file path.
 ///
 /// # Errors
 ///
-/// Seride mum yoksa ya da dosya yazılamazsa hata döner.
+/// Returns an error if the series has no candles or the file cannot be written.
 pub fn export_csv(app: &App) -> Result<PathBuf> {
     let path = default_filename(app, "csv");
     export_csv_to(app, &path)?;
     Ok(path)
 }
 
-/// [`export_csv`] ile aynı içeriği verilen `path`'e yazar.
+/// Writes the same content as [`export_csv`] to the given `path`.
 ///
 /// # Errors
 ///
-/// Seride mum yoksa ya da dosya yazılamazsa hata döner.
+/// Returns an error if the series has no candles or the file cannot be written.
 pub fn export_csv_to(app: &App, path: &Path) -> Result<()> {
     let candles = &app.cur().candles;
     if candles.is_empty() {
-        return Err(anyhow!("dışa aktarılacak mum verisi yok"));
+        return Err(anyhow!(t!("no candle data to export")));
     }
     let cvd_pts = cvd(candles);
     let mut out = String::from(
@@ -93,26 +98,26 @@ pub fn export_csv_to(app: &App, path: &Path) -> Result<()> {
             cv.cum
         );
     }
-    fs::write(path, out).with_context(|| format!("yazılamadı: {}", path.display()))
+    fs::write(path, out).with_context(|| t!("could not write: {}", path.display()))
 }
 
-/// Mevcut ekranı bağımsız HTML görüntüsü olarak dışa aktarma dizinine kaydeder ve dosyanın
-/// yolunu döndürür.
+/// Saves the current screen as a self-contained HTML snapshot to the export directory and
+/// returns the file path.
 ///
 /// # Errors
 ///
-/// Ekran çizilemezse ya da dosya yazılamazsa hata döner.
+/// Returns an error if the screen cannot be drawn or the file cannot be written.
 pub fn export_html(app: &App, theme: &Theme, size: (u16, u16)) -> Result<PathBuf> {
     let path = default_filename(app, "html");
     export_html_to(app, theme, size, &path)?;
     Ok(path)
 }
 
-/// [`export_html`] ile aynı içeriği verilen `path`'e yazar.
+/// Writes the same content as [`export_html`] to the given `path`.
 ///
 /// # Errors
 ///
-/// Ekran çizilemezse ya da dosya yazılamazsa hata döner.
+/// Returns an error if the screen cannot be drawn or the file cannot be written.
 pub fn export_html_to(app: &App, theme: &Theme, size: (u16, u16), path: &Path) -> Result<()> {
     let w = size.0.max(80);
     let h = size.1.max(24);
@@ -121,14 +126,42 @@ pub fn export_html_to(app: &App, theme: &Theme, size: (u16, u16), path: &Path) -
         let _ = ui::draw(frame, app, theme);
     })?;
     let html = buffer_to_html(terminal.backend().buffer(), theme);
-    fs::write(path, html).with_context(|| format!("yazılamadı: {}", path.display()))
+    fs::write(path, html).with_context(|| t!("could not write: {}", path.display()))
 }
 
-/// Paper Trading kapanmış işlem günlüğünü CSV olarak dışa aktarır.
+/// Saves the current screen as a PNG image to the export directory and returns the file path.
+/// Every cell of the screen is 16 by 32 pixels.
 ///
 /// # Errors
 ///
-/// Günlükte kayıt yoksa ya da dosya yazılamazsa.
+/// Returns an error if the screen cannot be drawn or the file cannot be written.
+pub fn export_png(app: &App, theme: &Theme, size: (u16, u16)) -> Result<PathBuf> {
+    let path = default_filename(app, "png");
+    export_png_to(app, theme, size, &path)?;
+    Ok(path)
+}
+
+/// Writes the same image as [`export_png`] to the given `path`.
+///
+/// # Errors
+///
+/// Returns an error if the screen cannot be drawn or the file cannot be written.
+pub fn export_png_to(app: &App, theme: &Theme, size: (u16, u16), path: &Path) -> Result<()> {
+    let w = size.0.max(80);
+    let h = size.1.max(24);
+    let mut terminal = Terminal::new(TestBackend::new(w, h)).context("test backend")?;
+    terminal.draw(|frame| {
+        let _ = ui::draw(frame, app, theme);
+    })?;
+    let image = png::buffer_to_png(terminal.backend().buffer(), theme, png::SCALE);
+    fs::write(path, image).with_context(|| t!("could not write: {}", path.display()))
+}
+
+/// Exports the closed paper trading journal as CSV.
+///
+/// # Errors
+///
+/// If the journal has no entries or the file cannot be written.
 pub fn export_paper_journal_csv(journal: &[JournalEntry]) -> Result<PathBuf> {
     let stamp = Local::now().format("%Y%m%d-%H%M%S");
     let path = export_dir().join(format!("tui-btc-paper-journal-{stamp}.csv"));
@@ -139,10 +172,10 @@ pub fn export_paper_journal_csv(journal: &[JournalEntry]) -> Result<PathBuf> {
 ///
 /// # Errors
 ///
-/// Günlükte kayıt yoksa ya da dosya yazılamazsa.
+/// If the journal has no entries or the file cannot be written.
 pub fn export_paper_journal_to(journal: &[JournalEntry], path: &Path) -> Result<()> {
     if journal.is_empty() {
-        return Err(anyhow!("dışa aktarılacak paper işlem kaydı yok"));
+        return Err(anyhow!(t!("no paper trades to export")));
     }
     let mut out = String::from(
         "closed_at_ms,time_local,symbol,side,entry,exit,qty,leverage,pnl_usdt,roe_pct,reason\n",
@@ -165,14 +198,16 @@ pub fn export_paper_journal_to(journal: &[JournalEntry], path: &Path) -> Result<
             j.leverage,
             j.pnl,
             j.roe_pct,
-            j.reason
+            crate::paper::reason_label(&j.reason)
         );
     }
-    fs::write(path, out).with_context(|| format!("yazılamadı: {}", path.display()))
+    fs::write(path, out).with_context(|| t!("could not write: {}", path.display()))
 }
 
-fn hex(c: Color) -> Option<String> {
-    let (r, g, b) = match c {
+/// The RGB of a colour of the screen: the palette of the snapshots for the sixteen and the 256
+/// colours, none for the default colour.
+fn rgb(c: Color) -> Option<(u8, u8, u8)> {
+    Some(match c {
         Color::Reset => return None,
         Color::Black => (0, 0, 0),
         Color::Red => (255, 85, 85),
@@ -194,7 +229,7 @@ fn hex(c: Color) -> Option<String> {
         Color::Indexed(i) => {
             let lv = |k: u16| [0, 95, 135, 175, 215, 255][k as usize];
             let i = u16::from(i);
-            let (r, g, b) = match i {
+            match i {
                 232..=255 => {
                     let v = (8 + 10 * (i - 232)) as u8;
                     (v, v, v)
@@ -204,11 +239,13 @@ fn hex(c: Color) -> Option<String> {
                     (lv(k / 36), lv(k / 6 % 6), lv(k % 6))
                 }
                 _ => (0, 0, 0),
-            };
-            return Some(format!("#{r:02x}{g:02x}{b:02x}"));
+            }
         }
-    };
-    Some(format!("#{r:02x}{g:02x}{b:02x}"))
+    })
+}
+
+fn hex(c: Color) -> Option<String> {
+    rgb(c).map(|(r, g, b)| format!("#{r:02x}{g:02x}{b:02x}"))
 }
 
 fn escape(s: &str) -> String {
@@ -270,13 +307,13 @@ fn css(canvas: &str) -> String {
     )
 }
 
-/// Çizilmiş ekran tamponunu, tema renkleriyle biçimlendirilmiş bağımsız bir HTML belgesine çevirir.
+/// Converts the drawn screen buffer into a self-contained HTML document using the theme colors.
 #[must_use]
 pub fn buffer_to_html(buf: &Buffer, theme: &Theme) -> String {
     let area = buf.area;
     let mut out = format!(
         "<!doctype html><meta charset=\"utf-8\">\
-<!-- tui-btc snapshot: {}x{} hücre, {CW}x{CH} px -->\
+<!-- tui-btc snapshot: {}x{} cells, {CW}x{CH} px -->\
 <style>{}</style><div id=\"t\" style=\"position:relative;overflow:hidden;width:{}px;height:{}px\">",
         area.width,
         area.height,

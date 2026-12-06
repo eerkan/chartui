@@ -1,4 +1,4 @@
-//! `sample` modülünün genel API'si üzerinden davranışını sınayan entegrasyon testleri.
+//! Integration tests exercising the behavior through the public API of the `sample` module.
 #![cfg(feature = "dev")]
 
 use tui_btc::app::TIMEFRAMES;

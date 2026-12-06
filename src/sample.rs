@@ -1,4 +1,4 @@
-//! Testler ve ekran görüntüsü aracı için sentetik (belirli tohumlu) piyasa verisi.
+//! Synthetic (seeded) market data for tests and the screenshot tool.
 
 use std::collections::VecDeque;
 
@@ -11,26 +11,26 @@ use super::binance::Trade;
 const HOUR_MS: i64 = 3_600_000;
 const BASE: [f64; 3] = [61_166.8, 0.08192, 1_153.50];
 const TICK: [f64; 3] = [0.1, 0.00001, 0.01];
-/// 9 periyot: 1w, 1d, 4h, 1h, 30m, 15m, 5m, 1m, 1s
+/// 9 timeframes: 1w, 1d, 4h, 1h, 30m, 15m, 5m, 1m, 1s
 const MOVE: [f64; 9] = [
     0.05, 0.025, 0.012, 0.006, 0.004, 0.003, 0.0015, 0.0006, 0.00004,
 ];
 const VOL: [f64; 3] = [1.0, 1e3, 10.0];
-/// Günlük açık/extremum için kullanılan son mum sayısı
+/// Number of last candles used for the daily open/extremum
 const DAY_CANDLES: usize = 24;
 
-/// Basit xorshift üreteci (xorshift64*). Aynı tohum her zaman aynı diziyi verir;
-/// yalnız test verisi üretmek içindir, istatistiksel kalite için değildir.
+/// Simple xorshift generator (xorshift64*). The same seed always yields the same sequence;
+/// meant only for producing test data, not for statistical quality.
 #[derive(Debug, Clone, Copy)]
 pub struct Rng(u64);
 
 impl Rng {
-    /// Belirli bir tohumla üreteci kurar.
-    pub fn new(seed: u64) -> Self {
+    /// Creates the generator with a fixed seed.
+    pub const fn new(seed: u64) -> Self {
         Self(seed | 1)
     }
 
-    fn next_u64(&mut self) -> u64 {
+    const fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x >> 12;
         x ^= x << 25;
@@ -39,17 +39,17 @@ impl Rng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
-    /// `[0, 1)` aralığında tek bir değer.
+    /// A single value in `[0, 1)`.
     pub fn f64(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// `[-1, 1)` aralığında simetrik tek bir değer.
+    /// A single symmetric value in `[-1, 1)`.
     pub fn sym(&mut self) -> f64 {
         self.f64() * 2.0 - 1.0
     }
 
-    /// `[a, b)` aralığında tek bir değer.
+    /// A single value in `[a, b)`.
     pub fn range(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.f64()
     }
@@ -104,7 +104,7 @@ fn qty(rng: &mut Rng, si: usize) -> f64 {
     VOL[si] * 10f64.powf(rng.range(-2.5, 1.5))
 }
 
-/// Serinin son [`DAY_CANDLES`] mumunun açılışı ve en yüksek/en düşük değeri.
+/// Open and high/low of the series' last [`DAY_CANDLES`] candles.
 fn day_range(series: Option<&Series>) -> Option<(f64, f64, f64)> {
     let candles = &series?.candles;
     let day = &candles[candles.len().saturating_sub(DAY_CANDLES)..];
@@ -116,9 +116,9 @@ fn day_range(series: Option<&Series>) -> Option<(f64, f64, f64)> {
     ))
 }
 
-/// Belirli tohumlu sentetik piyasa verisiyle dolu, `now` anındaki bir [`App`] döndürür.
+/// Returns an [`App`] at instant `now`, filled with seeded synthetic market data.
 ///
-/// Çıktı deterministiktir: aynı `now` için ekran piksel piksel aynıdır.
+/// The output is deterministic: for the same `now` the screen is pixel-for-pixel identical.
 pub fn sample_app_at(now: i64) -> App {
     let mut rng = Rng::new(0x5EED_1234_ABCD);
     let mut app = App::new();
@@ -139,7 +139,8 @@ pub fn sample_app_at(now: i64) -> App {
             s.fetched_at = now;
         }
 
-        // 1h serisi indeks 3; seri bu noktada her zaman doludur, eksikse taban fiyat kullanılır
+        // The 1h series is index 3; the series is always filled at this point, otherwise the
+        // base price is used
         let (open, high, low) =
             day_range(app.series(si, 3)).unwrap_or((BASE[si], BASE[si], BASE[si]));
         let price = BASE[si];
@@ -161,7 +162,7 @@ pub fn sample_app_at(now: i64) -> App {
             updated: now,
         };
 
-        // Örnek OI geçmişi (48 × 5 dk) ve fonlama geçmişi (30 × 8 saat)
+        // Sample OI history (48 x 5 min) and funding history (30 x 8 hours)
         let oi_base = [105_480.0, 2_450_000_000.0, 420_000.0][si];
         let oi_hist: Vec<OiPoint> = (0..48)
             .map(|k| OiPoint {
@@ -226,7 +227,7 @@ pub fn sample_app_at(now: i64) -> App {
         }
         app.books[si].set(bids, asks, now);
 
-        // Örnek derinlik anlık görüntüsü (yalnızca BTC): 120'şer seviye, iki duvarlı
+        // Sample depth snapshot (BTC only): 120 levels on each side, with two walls
         if si == 0 {
             let (mut d_bids, mut d_asks) = (Vec::new(), Vec::new());
             for k in 0..120 {
@@ -263,7 +264,7 @@ pub fn sample_app_at(now: i64) -> App {
         app.tape[si] = tape;
     }
 
-    // Örnek tarayıcı, ısı haritası (Top 20) ve Anomali Radarı
+    // Sample scanner, heatmap (Top 20), and Anomaly Radar
     let rows = vec![
         ScannerRow {
             pair: "BTCUSDT".into(),
@@ -446,11 +447,11 @@ pub fn sample_app_at(now: i64) -> App {
             decimals: 3,
         },
     ];
-    // İlk anlık görüntüde karşılaştırma yapılacak önceki veri yoktur: radar 24 saatlik
-    // hareketle doldurulur ve `live = false` olarak işaretlenir
+    // The first snapshot has no previous data to compare against: the radar is filled with the
+    // 24h moves and marked `live = false`
     app.apply_scanner_snapshot(rows, now);
 
-    // Örnek Paper hesap & işlem günlüğü
+    // Sample paper account & journal
     let _ = app.paper.open_market(Position {
         symbol: "BTCUSDT".into(),
         side: Side::Long,
@@ -486,7 +487,7 @@ pub fn sample_app_at(now: i64) -> App {
     });
     app.paper.equity_history = vec![10_000.0, 10_045.0, 10_162.4, 10_115.2, 10_244.4];
 
-    // Örnek salt-okunur gerçek hesap özeti (Portföy ekranındaki bölüm için)
+    // Sample read-only live account summary (for the section in the Portfolio screen)
     app.live_account = Some(LiveAccount {
         wallet_balance: 2_345.67,
         unrealized_pnl: 128.4,
@@ -529,7 +530,7 @@ pub fn sample_app_at(now: i64) -> App {
     app
 }
 
-/// Şu anki zamanla örnek uygulama durumu; bkz. [`sample_app_at`].
+/// Sample app state at the current time; see [`sample_app_at`].
 pub fn sample_app() -> App {
     sample_app_at(now_ms())
 }

@@ -1,5 +1,5 @@
 /target
 # macOS
 .DS_Store
-# Kaynak yedek arşivleri: yerelde tutulur, git tarihçesine girmez
+# Local source archives: kept on disk, out of the git history
 /.backup/

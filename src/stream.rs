@@ -1,7 +1,9 @@
-//! Binance USDT-M WebSocket akışı: gerçek zamanlı fiyat, mum, emir defteri, işlem şeridi ve likidasyon.
+//! Binance USDT-M WebSocket stream: real-time price, candles, order book, trade tape, and
+//! liquidations.
 //!
-//! İzleme listesindeki tüm semboller tek bir birleşik bağlantıda izlenir. Liste değiştiğinde
-//! (`sub_gen`) bağlantı kapatılıp yeni abonelikle hemen yeniden kurulur.
+//! All symbols in the watch list are tracked over a single combined connection. When the list
+//! changes (`sub_gen`), the connection is closed and re-established immediately with the new
+//! subscription.
 
 use std::io;
 use std::net::TcpStream;
@@ -15,6 +17,7 @@ use tungstenite::{Bytes, Error as WsError, Message, WebSocket};
 use crate::app::{App, Level, SERIES_CAP, TF_1S, TIMEFRAMES, Ticker, now_ms, tf_by_interval};
 use crate::binance::{field, num, parse_force_order, parse_kline_obj, parse_levels, parse_trade};
 use crate::runtime::State;
+use crate::t;
 
 const READ_TIMEOUT: Duration = Duration::from_millis(400);
 const PING_AFTER: Duration = Duration::from_secs(15);
@@ -23,12 +26,12 @@ const REPORT_EVERY: Duration = Duration::from_secs(30);
 
 type WsStream = WebSocket<MaybeTlsStream<TcpStream>>;
 
-/// WebSocket taban adresi; `BINANCE_FAPI_WS` ortam değişkeniyle değiştirilebilir.
+/// WebSocket base address; can be changed via the `BINANCE_FAPI_WS` environment variable.
 pub fn ws_base() -> String {
     std::env::var("BINANCE_FAPI_WS").unwrap_or_else(|_| "wss://fstream.binance.com".to_string())
 }
 
-/// Bir sembol için abone olunan akış adları (küçük harf).
+/// Stream names subscribed to for one symbol (lowercase).
 pub fn stream_names(pair: &str) -> Vec<String> {
     let p = pair.to_lowercase();
     let mut names = vec![
@@ -45,7 +48,7 @@ pub fn stream_names(pair: &str) -> Vec<String> {
     names
 }
 
-/// Verilen sembolleri kapsayan birleşik akış adresi
+/// Combined stream URL covering the given symbols
 pub fn combined_url(pairs: &[String]) -> String {
     let streams: Vec<String> = pairs.iter().flat_map(|s| stream_names(s)).collect();
     format!(
@@ -55,24 +58,24 @@ pub fn combined_url(pairs: &[String]) -> String {
     )
 }
 
-/// Bir WebSocket iletisinin uygulamaya söylediği şey.
+/// What a WebSocket message tells the application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feed {
-    /// Son işlem
+    /// Last trade
     Trade,
-    /// En iyi alış/satış
+    /// Best bid/ask
     BookTicker,
-    /// Mum güncellemesi
+    /// Candle update
     Kline,
-    /// 24 saatlik özet
+    /// 24h summary
     Ticker,
-    /// İşaretli fiyat ve fonlama
+    /// Mark price and funding
     Mark,
-    /// Artımlı derinlik
+    /// Incremental depth
     Depth,
-    /// Zorla kaplama
+    /// Forced liquidation
     Liquidation,
-    /// Tanınmayan ileti
+    /// Unrecognized message
     Unknown,
 }
 
@@ -88,7 +91,7 @@ fn parse_book_ticker(v: &Value) -> Option<(Level, Level)> {
     Some((bid, ask))
 }
 
-/// `ticker` akışından 24 saatlik özet çıkarır; son fiyat yoksa `None`.
+/// Extracts the 24h summary from the `ticker` stream; `None` if there is no last price.
 pub fn parse_ticker(v: &Value) -> Option<Ticker> {
     let f = |k: &str| field(v, k).and_then(num);
     Some(Ticker {
@@ -105,7 +108,7 @@ pub fn parse_ticker(v: &Value) -> Option<Ticker> {
     })
 }
 
-/// Ham ileti metnini ayrıştırır ve uygular; JSON değilse `Feed::Unknown` döner.
+/// Parses and applies raw message text; returns `Feed::Unknown` if it is not JSON.
 pub fn handle_message(app: &mut App, text: &str) -> Feed {
     match serde_json::from_str::<Value>(text) {
         Ok(v) => handle_value(app, &v),
@@ -113,7 +116,7 @@ pub fn handle_message(app: &mut App, text: &str) -> Feed {
     }
 }
 
-/// Ayrıştırılmış iletiyi uygular ve türünü döner.
+/// Applies a parsed message and returns its kind.
 pub fn handle_value(app: &mut App, v: &Value) -> Feed {
     let data = v.get("data").filter(|d| d.is_object()).unwrap_or(v);
     if let Some(e) = field(data, "E").and_then(Value::as_i64) {
@@ -215,11 +218,11 @@ fn fill_1s(state: &State) {
     }
 }
 
-/// Uygulama kapanana kadar canlı akışı dinler; bağlantı kopunca beklemeyle yeniden bağlanır,
-/// bloklanırken 1s mumlarını doldurur ve her 30 saniyede bir durumu raporlar.
+/// Listens to the live stream until the application shuts down; reconnects with backoff when the
+/// connection drops, fills 1s candles while blocked, and reports the status every 30 seconds.
 pub fn ws_loop(state: &Arc<State>) {
     let mut failures: u32 = 0;
-    // İlk rapor hemen verilsin diye "bir rapor aralığı önce" başlatılır
+    // Started "one report interval ago" so the first report is issued immediately
     let mut last_report = Instant::now()
         .checked_sub(REPORT_EVERY)
         .unwrap_or_else(Instant::now);
@@ -255,7 +258,11 @@ pub fn ws_loop(state: &Arc<State>) {
                     match ws.read() {
                         Ok(Message::Text(txt)) => {
                             last_msg = Instant::now();
-                            handle_message(&mut state.lock(), txt.as_str());
+                            // Parsing is done outside the lock: the `App` lock is held only while
+                            // the message is applied, so the UI never waits for frames.
+                            if let Ok(v) = serde_json::from_str::<Value>(txt.as_str()) {
+                                handle_value(&mut state.lock(), &v);
+                            }
                         }
                         Ok(Message::Ping(_)) => {
                             let _ = ws.flush();
@@ -307,8 +314,8 @@ pub fn ws_loop(state: &Arc<State>) {
                 failures += 1;
                 if failures == 1 || last_report.elapsed() > REPORT_EVERY {
                     last_report = Instant::now();
-                    state.lock().data_fail(format!(
-                        "Canlı akışa bağlanamadı: {}",
+                    state.lock().data_fail(t!(
+                        "Could not connect to live stream: {}",
                         crate::binance::describe(&e.to_string())
                     ));
                 }
