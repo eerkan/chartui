@@ -18,7 +18,7 @@ use crate::indicators::correlation;
 
 use crate::theme::Theme;
 
-// ---- Korelasyon Matrisi (K) --------------------------------------------------------------
+// ---- Correlation Matrix (K) ---------------------------------------------------------------
 
 pub(super) fn render_correlation_modal(f: &mut Frame, app: &App, th: &Theme, area: Rect) {
     let n = app.symbols.len().min(8);
@@ -49,11 +49,8 @@ pub(super) fn render_correlation_modal(f: &mut Frame, app: &App, th: &Theme, are
 
     let mut lines = Vec::new();
     let mut hdr = vec![s(format!("{:<8}", ""), th.text(th.muted))];
-    for i in 0..n {
-        hdr.push(s(
-            format!("{:>7} ", app.symbols[i].label),
-            th.strong(th.accent),
-        ));
+    for sym in app.symbols.iter().take(n) {
+        hdr.push(s(format!("{:>7} ", sym.label), th.strong(th.accent)));
     }
     lines.push(Line::from(hdr));
 
