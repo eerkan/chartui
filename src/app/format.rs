@@ -37,7 +37,7 @@ pub fn full_date_pattern() -> &'static str {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_price;
+/// use chartui::app::fmt_price;
 /// assert_eq!(fmt_price(61166.834, 1), "61,166.8");
 /// assert_eq!(fmt_price(-1234.5, 0), "-1,234");
 /// ```
@@ -74,7 +74,7 @@ pub fn fmt_price(v: f64, decimals: usize) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_vol;
+/// use chartui::app::fmt_vol;
 /// assert_eq!(fmt_vol(1_234.0), "1.23K");
 /// assert_eq!(fmt_vol(999.0), "999.00");
 /// ```
@@ -114,7 +114,7 @@ pub fn fmt_qty(q: f64) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_pct;
+/// use chartui::app::fmt_pct;
 /// assert_eq!(fmt_pct(1.25), "+1.25%");
 /// assert_eq!(fmt_pct(-0.4), "-0.40%");
 /// ```
@@ -129,7 +129,7 @@ pub fn fmt_pct(p: f64) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_pct_dec;
+/// use chartui::app::fmt_pct_dec;
 /// assert_eq!(fmt_pct_dec(1.25, 1), "+1.2%");
 /// assert_eq!(fmt_pct_dec(-0.0731, 3), "-0.073%");
 /// assert_eq!(fmt_pct_dec(-0.001, 2), "+0.00%");
@@ -153,7 +153,7 @@ pub const fn arrow(up: bool) -> &'static str {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_duration;
+/// use chartui::app::fmt_duration;
 /// assert_eq!(fmt_duration(45_000), "45s");
 /// assert_eq!(fmt_duration(9_000_000), "2h 30m");
 /// ```

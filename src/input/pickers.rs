@@ -145,7 +145,7 @@ pub(super) fn handle_portfolio_key(app: &mut App, key: KeyEvent) {
             } else {
                 app.toast(
                     Severity::Error,
-                    t!("Live account needs TUI_BTC_API_KEY and TUI_BTC_API_SECRET"),
+                    t!("Live account needs CHARTUI_API_KEY and CHARTUI_API_SECRET"),
                 );
             }
         }

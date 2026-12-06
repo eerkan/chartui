@@ -90,7 +90,7 @@ pub(super) fn render_header(f: &mut Frame, app: &App, th: &Theme, area: Rect, hi
         2,
         vec![
             s("◆ ", th.strong(th.accent)),
-            s("tui-btc", th.strong(th.fg)),
+            s("chartui", th.strong(th.fg)),
         ],
         None,
     ));

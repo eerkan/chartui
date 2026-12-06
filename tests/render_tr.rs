@@ -16,17 +16,17 @@ mod render_states;
 
 use std::collections::HashSet;
 
-use tui_btc::app::{
+use chartui::app::{
     App, ChartMode, LayoutMode, ScannerTab, SubPane, fmt_countdown, fmt_date, fmt_duration,
     fmt_plan, fmt_span,
 };
-use tui_btc::config::Config;
-use tui_btc::i18n::{self, ENTRIES, Lang, lang, set_lang, tr_in};
-use tui_btc::indicators::CandlePatternKind;
-use tui_btc::paper::{REASON_LIQ, REASON_MANUAL, reason_label};
-use tui_btc::strategy::StrategyId;
-use tui_btc::t;
-use tui_btc::theme::{Theme, ThemeId};
+use chartui::config::Config;
+use chartui::i18n::{self, ENTRIES, Lang, lang, set_lang, tr_in};
+use chartui::indicators::CandlePatternKind;
+use chartui::paper::{REASON_LIQ, REASON_MANUAL, reason_label};
+use chartui::strategy::StrategyId;
+use chartui::t;
+use chartui::theme::{Theme, ThemeId};
 
 use render_states::*;
 
@@ -136,7 +136,7 @@ fn turkish_renders_every_state_at_every_size() {
             }
         }
     }
-    for id in tui_btc::theme::ALL_THEMES {
+    for id in chartui::theme::ALL_THEMES {
         let th = Theme::for_id(id, true);
         for state in [
             State::CvdDrawings,
@@ -270,7 +270,7 @@ fn turkish_screens_show_turkish_titles() {
     let (help, _) = render(&build(State::Help), &th, 140, 40);
     assert!(contains(
         &help,
-        &head("Keys & Shortcuts · tui-btc v{}", " · ")
+        &head("Keys & Shortcuts · chartui v{}", " · ")
     ));
     let (bt, _) = render(&build(State::Backtest), &th, 160, 44);
     assert!(contains(&bt, &head("Quick Backtest · {} ({})", " · ")));
@@ -325,10 +325,10 @@ fn turkish_date_range_dialog_shows_its_longest_lines_in_full() {
         }
         for msg in &errors {
             let mut app = build(State::DateRange);
-            let tui_btc::app::Modal::DateRange { fields, tab, .. } = app.modal else {
+            let chartui::app::Modal::DateRange { fields, tab, .. } = app.modal else {
                 panic!("date range dialog");
             };
-            app.modal = tui_btc::app::Modal::DateRange {
+            app.modal = chartui::app::Modal::DateRange {
                 fields,
                 tab,
                 error: Some(msg.clone()),
@@ -367,7 +367,7 @@ fn turkish_dates_and_durations_follow_the_language() {
     ] {
         assert_ne!(fmt_span(ms), english, "{ms} ms");
     }
-    let plan = tui_btc::app::plan_range(0, 5 * DAY, 8).expect("plan");
+    let plan = chartui::app::plan_range(0, 5 * DAY, 8).expect("plan");
     // In a plan the thousands separator is a dot in Turkish (it is a comma in English)
     assert!(
         fmt_plan(0, 5 * DAY, plan).contains("1.441"),
@@ -422,7 +422,7 @@ fn config_keeps_the_turkish_language() {
 
 #[test]
 fn turkish_price_based_charts_name_their_units() {
-    use tui_btc::app::{ChartMode, fmt_price, fmt_vol};
+    use chartui::app::{ChartMode, fmt_price, fmt_vol};
     // The legend badge keeps the chart's name in both languages; the units and the raw candles
     // behind them are counted in Turkish
     for (state, mode, badge, unit) in [
@@ -465,15 +465,15 @@ fn turkish_price_based_charts_name_their_units() {
         let mut flat = build(State::NoUnits);
         flat.set_chart_mode(mode);
         let noun = tr(unit);
-        let mut expected = tui_btc::i18n::format(&tr("No {} formed yet"), &[&noun]);
+        let mut expected = chartui::i18n::format(&tr("No {} formed yet"), &[&noun]);
         if let Some(size) = flat.unit_size() {
             // A size in prices, or the volume target of a volume bar
             let (what, value) = match size {
-                tui_btc::app::UnitSize::Price(v) => (tr("size {}"), fmt_price(v, 1)),
-                tui_btc::app::UnitSize::Volume(v) => (tr("target {}"), fmt_vol(v)),
+                chartui::app::UnitSize::Price(v) => (tr("size {}"), fmt_price(v, 1)),
+                chartui::app::UnitSize::Volume(v) => (tr("target {}"), fmt_vol(v)),
             };
             expected.push_str(" · ");
-            expected.push_str(&tui_btc::i18n::format(&what, &[&value]));
+            expected.push_str(&chartui::i18n::format(&what, &[&value]));
         }
         for (w, h) in [(160u16, 44u16), (72, 20)] {
             let (buf, _) = render(&flat, &Theme::truecolor(), w, h);
@@ -491,11 +491,11 @@ fn turkish_price_based_charts_name_their_units() {
     };
     // Candles, Heikin-Ashi and the line come before Renko in the cycle
     for c in ['c', 'c', 'c'] {
-        tui_btc::input::on_key(&mut app, key(c), 0);
+        chartui::input::on_key(&mut app, key(c), 0);
     }
     assert_eq!(app.view.chart_mode, ChartMode::Renko);
     let size = fmt_price(app.price_unit_size().unwrap_or_default(), 1);
-    let expected = tui_btc::i18n::format(
+    let expected = chartui::i18n::format(
         tr("Chart type: {} \u{b7} size {}").as_str(),
         &[&same("Renko"), &size],
     );
@@ -507,21 +507,21 @@ fn alert_window_is_turkish() {
     turkish();
     let mut app = base();
     for (kind, target) in [
-        (tui_btc::app::AlertKind::Turn, 0.0),
-        (tui_btc::app::AlertKind::EmaCross, 0.0),
-        (tui_btc::app::AlertKind::VolSpike, 3.0),
+        (chartui::app::AlertKind::Turn, 0.0),
+        (chartui::app::AlertKind::EmaCross, 0.0),
+        (chartui::app::AlertKind::VolSpike, 3.0),
     ] {
         assert!(app.add_alert_with(
             "BTCUSDT",
             kind,
             target,
-            tui_btc::app::AlertOptions {
+            chartui::app::AlertOptions {
                 repeat: true,
                 lifetime_ms: None,
             }
         ));
     }
-    app.modal = tui_btc::app::Modal::Alert {
+    app.modal = chartui::app::Modal::Alert {
         input: String::new(),
         selected: 0,
     };
@@ -531,12 +531,12 @@ fn alert_window_is_turkish() {
         tr("Enter: add \u{b7} d: delete \u{b7} Esc: close"),
         format!(
             "{} ({})",
-            tui_btc::i18n::format(&tr("{} turned"), &[&same("Renko")]),
+            chartui::i18n::format(&tr("{} turned"), &[&same("Renko")]),
             tr("repeat")
         ),
         format!(
             "{} ({})",
-            tui_btc::i18n::format(&tr("EMA{} cross"), &[&same("(1m)")]),
+            chartui::i18n::format(&tr("EMA{} cross"), &[&same("(1m)")]),
             tr("repeat")
         ),
     ];

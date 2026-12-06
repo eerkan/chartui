@@ -1,4 +1,4 @@
-# tui-btc
+# chartui
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
@@ -13,12 +13,12 @@ Telegram/Discord alerts and a command palette. No API key is needed; whoever wan
 a real account **read-only**.
 
 ```sh
-tui-btc                                         # opens with the saved settings
-tui-btc SOLUSDT --tf 1d --sub cvd               # daily chart + CVD
-tui-btc BTC --split mtf --theme tokyo           # the same coin as a 4h/1h/15m/1m MTF 2x2 view
-tui-btc ETH -t 4h --log                         # -t = --tf; the --tf=4h form works too
-tui-btc SOL --percent                           # price axis in percent of the window start
-tui-btc --lang tr                                # Turkish interface (English is the default)
+chartui                                         # opens with the saved settings
+chartui SOLUSDT --tf 1d --sub cvd               # daily chart + CVD
+chartui BTC --split mtf --theme tokyo           # the same coin as a 4h/1h/15m/1m MTF 2x2 view
+chartui ETH -t 4h --log                         # -t = --tf; the --tf=4h form works too
+chartui SOL --percent                           # price axis in percent of the window start
+chartui --lang tr                                # Turkish interface (English is the default)
 cargo run --release                             # from source
 ```
 
@@ -51,7 +51,7 @@ cargo run --release                             # from source
 - **Paper Trading & Trade Journal (`J`):** a `$10,000` virtual balance, market/limit long & short
   orders, automatic `TP`/`SL`/`LIQ` triggers on live prices, net PnL after entry and exit fees (a
   loss is capped at the margin), a journal of closed trades, win rate and the equity curve
-  (`~/.config/tui-btc/paper.toml`). Open positions appear on the chart as `PENT`/`PTP`/`PSL`
+  (`~/.config/chartui/paper.toml`). Open positions appear on the chart as `PENT`/`PTP`/`PSL`
   lines; `s` fills **3×ATR take-profit / 1.5×ATR stop-loss** with one key, `e` exports the journal
   as CSV (`~/Downloads`).
 - **Multi-Exchange & Funding Arbitrage (`X`):** live perpetual futures prices of Binance, **Bybit**
@@ -143,7 +143,7 @@ cargo run --release                             # from source
   Values follow the
   same rule (`:mode candles`, `:sub off`). The complete reference is in [docs/COMMANDS.md](docs/COMMANDS.md).
 - **6 Themes (`t`) & Persistent Settings:** Binance Dark, Catppuccin, Tokyo Night, Bloomberg Amber,
-  Monochrome, Light — all saved to `~/.config/tui-btc/config.toml`, together with the alerts, the
+  Monochrome, Light — all saved to `~/.config/chartui/config.toml`, together with the alerts, the
   tracked positions, the unit sizes and anchors, the backtest costs and any extra sessions; every
   key is described in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 - **Two Languages: English / Turkish:** `:lang tr` (or `:lang en`) switches the interface at once
@@ -190,19 +190,23 @@ times when idle. With the mouse cursor on, the screen keeps flowing during mouse
 
 | Variable | Meaning |
 | --- | --- |
-| `TUI_BTC_COLOR` | `truecolor` or `256` |
-| `TUI_BTC_CONFIG` / `TUI_BTC_NO_CONFIG` | Custom settings path / turn settings off (`1`, `true`, `yes`) |
-| `TUI_BTC_PAPER` | Custom paper account file path (`~/.config/tui-btc/paper.toml`) |
-| `TUI_BTC_NO_NOTIFY` | When set (`1`, `true`, `yes`) the alert bell, macOS notifications and remote notifications are off |
-| `TUI_BTC_API_KEY` / `TUI_BTC_API_SECRET` | Connects a live account **read-only** (see below) |
-| `TUI_BTC_WEBHOOK_URL` | Discord / Slack incoming webhook; the alert text is sent in the `content` and `text` fields |
-| `TUI_BTC_TELEGRAM_TOKEN` / `TUI_BTC_TELEGRAM_CHAT` | Telegram bot and chat id (both are needed) |
-| `TUI_BTC_EXPORT_DIR` | CSV export directory (default `~/Downloads`) |
+| `CHARTUI_COLOR` | `truecolor` or `256` |
+| `CHARTUI_CONFIG` / `CHARTUI_NO_CONFIG` | Custom settings path / turn settings off (`1`, `true`, `yes`) |
+| `CHARTUI_PAPER` | Custom paper account file path (`~/.config/chartui/paper.toml`) |
+| `CHARTUI_NO_NOTIFY` | When set (`1`, `true`, `yes`) the alert bell, macOS notifications and remote notifications are off |
+| `CHARTUI_API_KEY` / `CHARTUI_API_SECRET` | Connects a live account **read-only** (see below) |
+| `CHARTUI_WEBHOOK_URL` | Discord / Slack incoming webhook; the alert text is sent in the `content` and `text` fields |
+| `CHARTUI_TELEGRAM_TOKEN` / `CHARTUI_TELEGRAM_CHAT` | Telegram bot and chat id (both are needed) |
+| `CHARTUI_EXPORT_DIR` | CSV export directory (default `~/Downloads`) |
 | `BINANCE_FAPI_BASE` / `BINANCE_SPOT_BASE` / `BINANCE_FAPI_WS` | Custom API/WS endpoints |
 
 When no notification target is configured the app only connects to Binance; webhooks/Telegram come
 into play only when the related variables are set, and the alert text contains nothing beyond the
 symbol and the condition summary.
+
+The project was called tui-btc before: a variable of that name (such as `TUI_BTC_API_KEY`) is
+still read when the one of the new name is not set, and the settings are copied from
+`~/.config/tui-btc/` at the first start.
 
 The settings and paper files are saved by writing a temporary file first and renaming it, so a
 half-written file never appears. A `config.toml` or `paper.toml` that cannot be read is moved to
@@ -213,9 +217,9 @@ not writable), nothing is written to that file in this session.
 ### Live account (read-only)
 
 ```sh
-export TUI_BTC_API_KEY=...        # a key with read permission only
-export TUI_BTC_API_SECRET=...
-tui-btc                           # O → "Live account (read-only)"
+export CHARTUI_API_KEY=...        # a key with read permission only
+export CHARTUI_API_SECRET=...
+chartui                           # O → "Live account (read-only)"
 ```
 
 - Only two signed **GET** endpoints are called: `/fapi/v3/positionRisk` and `/fapi/v3/balance`
@@ -290,11 +294,12 @@ documentation in step with the code.
 ## Development
 
 ```sh
+git clone https://github.com/eerkan/chartui.git      # the repository
 cargo build --release                                # the binary
 cargo fmt --all -- --check                           # format
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test                                           # unit, integration, screen and doc tests
-cargo install --path . --locked --force              # installs `tui-btc`
+cargo install --path . --locked --force              # installs `chartui`
 ```
 
 The code is written in English, like everything else in the repository, in the Rust 2024 edition

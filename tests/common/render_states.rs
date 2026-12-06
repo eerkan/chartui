@@ -4,19 +4,19 @@
 
 use std::sync::OnceLock;
 
-use ratatui::Terminal;
-use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
-use tui_btc::app::{
+use chartui::app::{
     AlertKind, App, ChartMode, LayoutMode, Liquidation, Modal, Position as TradePos, PriceChart,
     Ruler, ScannerTab, Side, SubPane, SymbolInfo, TF_1M, TF_1S, TIMEFRAMES, TrendLine, candle_at,
     fmt_plan, now_ms, plan_range, resolve_range,
 };
-use tui_btc::sample::sample_app_at;
-use tui_btc::strategy::StrategyId;
-use tui_btc::t;
-use tui_btc::theme::Theme;
-use tui_btc::ui::{self, HitAreas};
+use chartui::sample::sample_app_at;
+use chartui::strategy::StrategyId;
+use chartui::t;
+use chartui::theme::Theme;
+use chartui::ui::{self, HitAreas};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 
 pub const NOW: i64 = 1_795_466_200_000;
 

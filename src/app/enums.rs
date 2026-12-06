@@ -168,7 +168,7 @@ impl ChartMode {
     /// # Examples
     ///
     /// ```
-    /// use tui_btc::app::ChartMode;
+    /// use chartui::app::ChartMode;
     /// assert_eq!(ChartMode::parse("heikin-ashi"), Some(ChartMode::HeikinAshi));
     /// assert_eq!(ChartMode::parse("LB"), Some(ChartMode::LineBreak));
     /// assert_eq!(ChartMode::parse("?"), None);
@@ -386,7 +386,7 @@ impl LayoutMode {
     ///
     /// ```
     /// use std::str::FromStr;
-    /// use tui_btc::app::LayoutMode;
+    /// use chartui::app::LayoutMode;
     /// assert_eq!(LayoutMode::from_str(" 2X2 "), Ok(LayoutMode::Grid4));
     /// assert!(LayoutMode::from_str("?").is_err());
     /// assert_eq!(LayoutMode::parse("mtf"), Some(LayoutMode::Mtf4));

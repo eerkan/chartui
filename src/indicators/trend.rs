@@ -97,8 +97,8 @@ pub const KUMO_SHIFT: usize = 26;
 /// span (52); with 20 the spans plotted ahead would come from candles before the first one.
 ///
 /// ```
-/// use tui_btc::app::candle_at;
-/// use tui_btc::indicators::ichimoku_forward;
+/// use chartui::app::candle_at;
+/// use chartui::indicators::ichimoku_forward;
 ///
 /// let flat: Vec<_> = (0..80).map(|i| candle_at(i * 60_000, 100.0)).collect();
 /// assert_eq!(ichimoku_forward(&flat, 3), vec![(Some(100.0), Some(100.0)); 3]);

@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use tui_btc::app::{App, Severity};
-use tui_btc::cli;
-use tui_btc::i18n::{Lang, set_lang};
-use tui_btc::input::execute_command;
-use tui_btc::t;
+use chartui::app::{App, Severity};
+use chartui::cli;
+use chartui::i18n::{Lang, set_lang};
+use chartui::input::execute_command;
+use chartui::t;
 
 /// Files at the root that the documents name without a directory.
 const ROOT_FILES: &[&str] = &[
@@ -195,7 +195,8 @@ fn every_command_example_in_the_documentation_runs() {
 
 // ---- Environment variables and options ----------------------------------------------------
 
-/// The `TUI_BTC_…` and `BINANCE_…` names in a text.
+/// The `CHARTUI_…`, `TUI_BTC_…` (the name of before the project was renamed) and `BINANCE_…`
+/// names in a text.
 fn environment_variables(text: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let mut token = String::new();
@@ -204,7 +205,8 @@ fn environment_variables(text: &str) -> BTreeSet<String> {
             token.push(c);
             continue;
         }
-        if (token.starts_with("TUI_BTC_") && token.len() > 8)
+        if (token.starts_with("CHARTUI_") && token.len() > 8)
+            || (token.starts_with("TUI_BTC_") && token.len() > 8)
             || (token.starts_with("BINANCE_") && token.len() > 8)
         {
             names.insert(std::mem::take(&mut token));
@@ -589,7 +591,7 @@ fn the_changelog_starts_with_the_package_version() {
         .split(']')
         .next()
         .unwrap_or("");
-    assert_eq!(version, tui_btc::VERSION, "newest changelog entry");
+    assert_eq!(version, chartui::VERSION, "newest changelog entry");
 }
 
 // ---- Continuous integration ---------------------------------------------------------------

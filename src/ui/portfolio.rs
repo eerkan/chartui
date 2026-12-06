@@ -240,7 +240,7 @@ pub(super) fn render_portfolio_modal(
         ],
         (None, false) => vec![
             s(t!("Live account (read-only): off · "), muted),
-            s("TUI_BTC_API_KEY + TUI_BTC_API_SECRET", th.text(th.dim)),
+            s("CHARTUI_API_KEY + CHARTUI_API_SECRET", th.text(th.dim)),
             s(t!(" to enable"), muted),
         ],
     };

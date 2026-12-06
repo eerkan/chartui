@@ -5,8 +5,8 @@
 //!
 //! | Variable(s) | Target |
 //! | --- | --- |
-//! | `TUI_BTC_WEBHOOK_URL` | Discord (`content`) or Slack (`text`) incoming webhook |
-//! | `TUI_BTC_TELEGRAM_TOKEN` + `TUI_BTC_TELEGRAM_CHAT` | Telegram bot message |
+//! | `CHARTUI_WEBHOOK_URL` | Discord (`content`) or Slack (`text`) incoming webhook |
+//! | `CHARTUI_TELEGRAM_TOKEN` + `CHARTUI_TELEGRAM_CHAT` | Telegram bot message |
 //!
 //! The alert text contains the symbol name and a condition summary; it contains no account
 //! or key information.
@@ -35,7 +35,7 @@ fn setting(get: &impl Fn(&str) -> Option<String>, key: &str) -> Option<String> {
 #[must_use]
 pub fn remote_targets(text: &str, get: impl Fn(&str) -> Option<String>) -> Vec<RemoteTarget> {
     let mut out = Vec::new();
-    if let Some(url) = setting(&get, "TUI_BTC_WEBHOOK_URL")
+    if let Some(url) = setting(&get, "CHARTUI_WEBHOOK_URL")
         .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
     {
         // Discord reads the `content` field, Slack the `text` field; the other side ignores it
@@ -45,8 +45,8 @@ pub fn remote_targets(text: &str, get: impl Fn(&str) -> Option<String>) -> Vec<R
         });
     }
     if let (Some(token), Some(chat)) = (
-        setting(&get, "TUI_BTC_TELEGRAM_TOKEN"),
-        setting(&get, "TUI_BTC_TELEGRAM_CHAT"),
+        setting(&get, "CHARTUI_TELEGRAM_TOKEN"),
+        setting(&get, "CHARTUI_TELEGRAM_CHAT"),
     ) {
         out.push(RemoteTarget {
             url: format!("https://api.telegram.org/bot{token}/sendMessage"),
@@ -64,7 +64,7 @@ pub fn send_remote(targets: Vec<RemoteTarget>) {
     // If the thread cannot be spawned, give up silently: standard error would break the
     // alternate screen
     let _ = std::thread::Builder::new()
-        .name("tui-btc-webhook".to_string())
+        .name("chartui-webhook".to_string())
         .spawn(move || {
             let Ok(client) = reqwest::blocking::Client::builder()
                 .timeout(Duration::from_secs(8))

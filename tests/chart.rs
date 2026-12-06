@@ -1,16 +1,16 @@
 //! Integration tests exercising the behavior through the public API of the `chart` module.
 
+use chartui::app::{
+    Candle, ChartMode, HLine, IndicatorConfig, Liquidation, OiPoint, Position as TradePos, SubPane,
+    TrendLine, View, fmt_price, fmt_vol,
+};
+use chartui::chart::*;
+use chartui::strategy::{BacktestSettings, StrategyId};
+use chartui::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 use std::collections::VecDeque;
-use tui_btc::app::{
-    Candle, ChartMode, HLine, IndicatorConfig, Liquidation, OiPoint, Position as TradePos, SubPane,
-    TrendLine, View, fmt_price, fmt_vol,
-};
-use tui_btc::chart::*;
-use tui_btc::strategy::{BacktestSettings, StrategyId};
-use tui_btc::theme::Theme;
 
 fn candles(n: usize, tf_ms: i64) -> Vec<Candle> {
     (0..n)
@@ -76,7 +76,7 @@ fn renders_vpvr_fib_drawings_and_cvd() {
     let (span, mid) = (hi - lo, lo.midpoint(hi));
     let paper = TradePos {
         symbol: "BTCUSDT".into(),
-        side: tui_btc::app::Side::Long,
+        side: chartui::app::Side::Long,
         entry: mid - span * 0.12,
         qty: 1.0,
         leverage: 10.0,
@@ -1012,7 +1012,7 @@ fn price_ticks_label_every_nth_column_and_date_the_first_of_each_day() {
             .timestamp_millis_opt(start + minutes * 60_000)
             .single()
             .unwrap()
-            .format(tui_btc::app::date_pattern())
+            .format(chartui::app::date_pattern())
             .to_string()
     };
     let last = texts.len() - 1;
@@ -1067,7 +1067,7 @@ fn a_structure_label_on_the_newest_candle_is_written_in_full_left_of_it() {
         c.low = 99.8;
         c.close = 101.5;
     }
-    let events = tui_btc::indicators::market_structure(&data);
+    let events = chartui::indicators::market_structure(&data);
     assert_eq!(events.len(), 1, "one break, on the newest candle");
     assert_eq!((events[0].idx, events[0].kind.tag()), (39, "BOS↑"));
 
@@ -1110,7 +1110,7 @@ fn a_structure_label_on_the_newest_candle_is_written_in_full_left_of_it() {
 
 #[test]
 fn the_ichimoku_cloud_is_drawn_ahead_of_the_last_candle() {
-    use tui_btc::indicators::KUMO_SHIFT;
+    use chartui::indicators::KUMO_SHIFT;
 
     let data = candles(200, 60_000);
     let th = Theme::truecolor();
@@ -1227,7 +1227,7 @@ fn session_day(days: i64) -> Vec<Candle> {
 
 #[test]
 fn sessions_follow_the_seasons_and_the_settings() {
-    use tui_btc::sessions::{Session, Zone};
+    use chartui::sessions::{Session, Zone};
 
     let th = Theme::truecolor();
     let area = Rect::new(0, 0, 180, 26);

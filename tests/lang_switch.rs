@@ -5,13 +5,13 @@
 
 use std::sync::Mutex;
 
-use tui_btc::app::{App, Severity};
-use tui_btc::cli;
-use tui_btc::config::Config;
-use tui_btc::i18n::{Lang, lang, set_lang, tr, tr_in};
-use tui_btc::input::Effect;
-use tui_btc::input::execute_command;
-use tui_btc::theme::ThemeId;
+use chartui::app::{App, Severity};
+use chartui::cli;
+use chartui::config::Config;
+use chartui::i18n::{Lang, lang, set_lang, tr, tr_in};
+use chartui::input::Effect;
+use chartui::input::execute_command;
+use chartui::theme::ThemeId;
 
 /// The tests of this file change the global language, so only one runs at a time.
 static SWITCH: Mutex<()> = Mutex::new(());

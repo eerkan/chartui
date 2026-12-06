@@ -1,8 +1,8 @@
 //! Integration tests exercising the behavior through the public API of the `sample` module.
 #![cfg(feature = "dev")]
 
-use tui_btc::app::TIMEFRAMES;
-use tui_btc::sample::*;
+use chartui::app::TIMEFRAMES;
+use chartui::sample::*;
 
 #[test]
 fn sample_is_deterministic_and_complete() {

@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `indicators` module.
 
-use tui_btc::app::Candle;
-use tui_btc::indicators::*;
+use chartui::app::Candle;
+use chartui::indicators::*;
 
 fn c(t: i64, o: f64, h: f64, l: f64, cl: f64, v: f64) -> Candle {
     Candle {

@@ -37,7 +37,7 @@ runs the screen tests; the feature never reaches a real build.
 | `tests/binance.rs` | The REST client: URL building, signing against the official test vectors, parsing, error text. Holds the ignored live tests. |
 | `tests/chart.rs` | The chart engine, geometry, the time axis, the drawing of the price-based charts and the range note. |
 | `tests/cli.rs` | Command-line parsing, the help, errors in both languages. |
-| `tests/config.rs` | The settings file: defaults, round trip, broken files. |
+| `tests/config.rs` | The settings file: defaults, round trip, broken files; the copy of a file from the folder of the project's former name and the variables of that name. |
 | `tests/docs.rs` | The documentation: commands, variables, paths and links must match the code. |
 | `tests/export.rs` | CSV, HTML and PNG export. The PNG tests decode the image with an inflater, a CRC and the standard length and distance tables of their own, and check that every character the source can write has a glyph. |
 | `tests/i18n.rs` | Integrity of the translation table, the run-time formatter, English-only outside the table. |
@@ -84,7 +84,7 @@ state list to be covered.
 
 ## Rules for writing a test
 
-1. **Public API first.** A test that can be written against `tui_btc::…` belongs in
+1. **Public API first.** A test that can be written against `chartui::…` belongs in
    `tests/<module>.rs`. Leave a unit test in `src/` only when it needs a private item, and say
    why in a comment at the module.
 2. **A regression test is shown failing first.** Before you fix a bug, write the test, run it and
@@ -104,8 +104,8 @@ state list to be covered.
 
 ```sh
 cargo build --release
-python3 -I scripts/smoke.py                       # target/release/tui-btc, else the debug build
-python3 -I scripts/smoke.py "$HOME/.cargo/bin/tui-btc"   # a specific binary, e.g. the installed one
+python3 -I scripts/smoke.py                       # target/release/chartui, else the debug build
+python3 -I scripts/smoke.py "$HOME/.cargo/bin/chartui"   # a specific binary, e.g. the installed one
 ```
 
 The smoke test runs the real binary in a pseudo terminal (200×52), sends keys and mouse events,
@@ -113,7 +113,7 @@ rebuilds every frame and checks what it expects to see. It needs the network and
 and a half minutes; it exits with code 0 when every check passes, 1 when a check fails and 2 on
 its own time limit.
 
-It always runs the app with `TUI_BTC_NO_CONFIG=1`, with notifications off and without the
+It always runs the app with `CHARTUI_NO_CONFIG=1`, with notifications off and without the
 account and notification variables, so it never touches the user's settings or sends anything.
 Exports go to a temporary directory.
 

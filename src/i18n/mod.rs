@@ -12,7 +12,7 @@
 //! journal reasons, for example) is not translated, only its on-screen label is.
 //!
 //! ```
-//! use tui_btc::i18n::{Lang, tr_in};
+//! use chartui::i18n::{Lang, tr_in};
 //! assert_eq!(tr_in(Lang::En, "Candle"), "Candle");
 //! assert_eq!(tr_in(Lang::Tr, "Candle"), "Mum");
 //! assert_eq!(tr_in(Lang::Tr, "not in the table"), "not in the table");
@@ -121,7 +121,7 @@ pub fn tr_in(lang: Lang, text: &str) -> &str {
 /// `1` (`t!("{} candle{:p}", 1)` → `"1 candle"`, `480` → `"480 candles"`).
 ///
 /// ```
-/// use tui_btc::i18n::format;
+/// use chartui::i18n::format;
 /// let price = 61166.834_f64;
 /// assert_eq!(format("{} · {:.1}", &[&"BTC", &price]), "BTC · 61166.8");
 /// assert_eq!(format("{:+.2}", &[&1.5_f64]), "+1.50");
@@ -325,7 +325,7 @@ fn take_digits(chars: &mut Peekable<Chars<'_>>) -> Option<usize> {
 /// arguments (see [`format()`]).
 ///
 /// ```
-/// use tui_btc::t;
+/// use chartui::t;
 /// let pair = "ETH";
 /// assert_eq!(t!("added {}", pair), "added ETH");
 /// assert_eq!(t!("{:.1}", 2.26), "2.3");

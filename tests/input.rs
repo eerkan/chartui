@@ -1,13 +1,13 @@
 //! Integration tests exercising the behavior of the `input` module through its public API.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tui_btc::app::{
+use chartui::app::{
     AlertKind, App, ChartMode, LayoutMode, MAX_PITCH, MIN_PITCH, Modal, PRICE_ZOOM_STEP, Severity,
     Side, SubPane, TF_1M, WHEEL_STEP_MS, fmt_datetime, now_ms, year_start_ms,
 };
-use tui_btc::input::*;
-use tui_btc::strategy::{Direction, StrategyId};
-use tui_btc::theme::ThemeId;
+use chartui::input::*;
+use chartui::strategy::{Direction, StrategyId};
+use chartui::theme::ThemeId;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod common;
 
@@ -199,7 +199,7 @@ fn date_range_presets_use_english_keys_only() {
 fn v4_shortcuts_toggle_vpvr_fib_scanner_portfolio_and_drawings() {
     let mut app = App::new();
     app.series_mut(0, TF_1M).candles = (0..40)
-        .map(|i| tui_btc::app::Candle {
+        .map(|i| chartui::app::Candle {
             open_time: i * 60_000,
             open: 100.0,
             high: 105.0,
@@ -208,7 +208,7 @@ fn v4_shortcuts_toggle_vpvr_fib_scanner_portfolio_and_drawings() {
             ..Default::default()
         })
         .collect();
-    let geom = tui_btc::chart::geom(ratatui::layout::Rect::new(0, 0, 120, 30), 40, &app.view);
+    let geom = chartui::chart::geom(ratatui::layout::Rect::new(0, 0, 120, 30), 40, &app.view);
 
     on_key_with_geom(&mut app, press('V'), 100, geom);
     assert!(app.view.show_vpvr);
@@ -341,7 +341,7 @@ fn backtest_matrix_navigates_ranked_list() {
     app.series_mut(0, TF_1M).candles = (0..160)
         .map(|i| {
             let p = 100.0 + (i as f64 * 0.31).sin() * 9.0;
-            tui_btc::app::Candle {
+            chartui::app::Candle {
                 open_time: i * 60_000,
                 open: p,
                 high: p + 0.8,
@@ -446,7 +446,7 @@ fn paper_atr_targets_and_journal_export() {
     let mut app = App::new();
     // A rising series with the constant range 3: ATR is 3 under every smoothing
     app.series_mut(0, TF_1M).candles = (0..40)
-        .map(|i| tui_btc::app::Candle {
+        .map(|i| chartui::app::Candle {
             open_time: i * 60_000,
             open: 100.0 + i as f64,
             high: 102.0 + i as f64,
@@ -524,7 +524,7 @@ fn matches_ind(m: &Modal) -> bool {
 fn version_command_reports_package_version() {
     let mut app = App::new();
     assert_eq!(execute_command(&mut app, "version"), Effect::None);
-    let expected = format!("tui-btc v{}", tui_btc::VERSION);
+    let expected = format!("chartui v{}", chartui::VERSION);
     assert_eq!(
         app.active_toast().map(|t| t.msg.clone()).as_deref(),
         Some(expected.as_str())
@@ -551,7 +551,7 @@ fn version_command_reports_package_version() {
 fn ruler_with_stale_geometry_stays_inside_the_candle_series() {
     // The geometry is computed from 3000 candles; in between, the symbol or the timeframe changes
     // and the series shrinks to 5 candles: `m` must not panic past the end with the stale index.
-    let candle = |i: i64| tui_btc::app::Candle {
+    let candle = |i: i64| chartui::app::Candle {
         open_time: i * 60_000,
         open: 100.0,
         high: 105.0,
@@ -561,7 +561,7 @@ fn ruler_with_stale_geometry_stays_inside_the_candle_series() {
     };
     let mut app = App::new();
     app.series_mut(0, TF_1M).candles = (0..3000).map(candle).collect();
-    let geom = tui_btc::chart::geom(ratatui::layout::Rect::new(0, 0, 120, 30), 3000, &app.view)
+    let geom = chartui::chart::geom(ratatui::layout::Rect::new(0, 0, 120, 30), 3000, &app.view)
         .expect("geometry");
     let geom = Some(geom);
     // Inside the volume section: the anchor price is read from the candle's close
@@ -859,7 +859,7 @@ fn ctrl_and_alt_chords_do_not_type_into_form_fields() {
 fn app_with_swings() -> App {
     let mut app = App::new();
     app.series_mut(0, TF_1M).candles = (0..100)
-        .map(|i| tui_btc::app::Candle {
+        .map(|i| chartui::app::Candle {
             open_time: i * 60_000,
             open: 100.0,
             high: 105.0 + (i as f64 * 0.5).sin() * 5.0,
@@ -871,18 +871,18 @@ fn app_with_swings() -> App {
     app
 }
 
-fn geom_of(app: &App) -> Option<tui_btc::chart::ChartGeom> {
-    let g = tui_btc::chart::geom(
+fn geom_of(app: &App) -> Option<chartui::chart::ChartGeom> {
+    let g = chartui::chart::geom(
         ratatui::layout::Rect::new(0, 0, 120, 30),
         app.total(),
         &app.view,
     )?;
-    let (lo, hi) = tui_btc::chart::price_range(&app.cur().candles, g.start, g.n);
-    Some(tui_btc::chart::ChartGeom { lo, hi, ..g })
+    let (lo, hi) = chartui::chart::price_range(&app.cur().candles, g.start, g.n);
+    Some(chartui::chart::ChartGeom { lo, hi, ..g })
 }
 
-fn hits_of(app: &App) -> tui_btc::ui::HitAreas {
-    let mut hits = tui_btc::ui::HitAreas::default();
+fn hits_of(app: &App) -> chartui::ui::HitAreas {
+    let mut hits = chartui::ui::HitAreas::default();
     hits.geom = geom_of(app);
     hits
 }
@@ -1031,18 +1031,18 @@ fn app_with_minutes(n: usize) -> App {
 }
 
 /// Hit areas and geometry from a real draw (131×30 terminal cells: the side panel is open).
-fn drawn_hits(app: &App) -> tui_btc::ui::HitAreas {
+fn drawn_hits(app: &App) -> chartui::ui::HitAreas {
     let mut terminal =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(131, 30)).expect("test backend");
-    let mut hits = tui_btc::ui::HitAreas::default();
+    let mut hits = chartui::ui::HitAreas::default();
     terminal
-        .draw(|frame| hits = tui_btc::ui::draw(frame, app, &tui_btc::theme::Theme::truecolor()))
+        .draw(|frame| hits = chartui::ui::draw(frame, app, &chartui::theme::Theme::truecolor()))
         .expect("draw");
     hits
 }
 
 /// The time of the shown (merged) candle at column `x`; the geometry must come from `draw`.
-fn shown_time(app: &App, g: tui_btc::chart::ChartGeom, x: u16) -> Option<i64> {
+fn shown_time(app: &App, g: chartui::chart::ChartGeom, x: u16) -> Option<i64> {
     let shown = app.shown();
     let i = g.candle_at(x)?;
     shown.candles().get(g.start + i).map(|c| c.open_time)
@@ -1246,7 +1246,7 @@ fn wheel_zooms_time_on_the_plot_and_price_on_the_axis() {
     let axis = app.view.price_view.expect("zoom on the axis");
     assert_eq!(app.view.pitch, pitch + 1);
     // Wheel up = zoom in: the visible range is narrower than the automatic one
-    let auto = tui_btc::chart::price_range(&app.cur().candles, g.start, g.n);
+    let auto = chartui::chart::price_range(&app.cur().candles, g.start, g.n);
     assert!(
         axis.1 - axis.0 < auto.1 - auto.0,
         "wheel up zooms the price in: {axis:?} / {auto:?}"
@@ -1336,7 +1336,7 @@ fn date_range_dialog_navigates_to_a_window_and_returns_live() {
     assert_eq!(*tab, 0);
     assert!(error.is_none());
     // The fields are prefilled with the currently shown window: a valid range
-    let (a, b) = tui_btc::app::resolve_range(&fields[0], &fields[1], tui_btc::app::now_ms())
+    let (a, b) = chartui::app::resolve_range(&fields[0], &fields[1], chartui::app::now_ms())
         .expect("the default range is valid");
     assert!(a < b);
 
@@ -1534,7 +1534,7 @@ fn the_mode_command_sets_every_chart_type() {
         assert_eq!(
             msg.contains("· size"),
             mode.price_chart().is_some_and(|c| {
-                c != tui_btc::app::PriceChart::LineBreak && !c.sized_in_volume()
+                c != chartui::app::PriceChart::LineBreak && !c.sized_in_volume()
             }),
             "{arg}: {msg}"
         );

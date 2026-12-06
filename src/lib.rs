@@ -1,4 +1,4 @@
-//! tui-btc: live Binance USDT-M futures charts, indicators, order book and alerts in the terminal.
+//! chartui: live Binance USDT-M futures charts, indicators, order book and alerts in the terminal.
 //!
 //! - [`app`]: state model and screen-independent logic
 //! - [`indicators`]: technical indicators (SMA, EMA, Bollinger, VWAP, RSI, MACD, Heikin-Ashi)

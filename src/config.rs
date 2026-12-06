@@ -1,4 +1,4 @@
-//! Persistent configuration file (`~/.config/tui-btc/config.toml`).
+//! Persistent configuration file (`~/.config/chartui/config.toml`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -143,15 +143,15 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Path of the settings file: `TUI_BTC_CONFIG` if set, otherwise `~/.config/tui-btc/config.toml`;
+    /// Path of the settings file: `CHARTUI_CONFIG` if set, otherwise `~/.config/chartui/config.toml`;
     /// `None` if `HOME` is unset.
     pub fn default_path() -> Option<PathBuf> {
-        crate::persist::user_path("TUI_BTC_CONFIG", "config.toml")
+        crate::persist::user_path("CHARTUI_CONFIG", "config.toml")
     }
 
-    /// Whether persistent settings are disabled with `TUI_BTC_NO_CONFIG=1`.
+    /// Whether persistent settings are disabled with `CHARTUI_NO_CONFIG=1`.
     pub fn disabled_by_env() -> bool {
-        crate::persist::env_flag("TUI_BTC_NO_CONFIG")
+        crate::persist::env_flag("CHARTUI_NO_CONFIG")
     }
 
     /// Parses TOML text; `None` on failure. An empty symbol list falls back to the default and

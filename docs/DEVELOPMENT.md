@@ -4,7 +4,7 @@
 > change anything it describes, update it in the same change; the checklist is in
 > [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
 
-How to build, check and run tui-btc, and which conventions the code follows. Testing has its own
+How to build, check and run chartui, and which conventions the code follows. Testing has its own
 page: [Testing](TESTING.md).
 
 ## Prerequisites
@@ -24,7 +24,7 @@ only; elsewhere an alert is the terminal bell.
 ```sh
 cargo build --release
 cargo run --release -- SOLUSDT --tf 1d          # any command-line options after --
-cargo install --path . --locked --force         # installs the `tui-btc` binary into Cargo's bin directory
+cargo install --path . --locked --force         # installs the `chartui` binary into Cargo's bin directory
 ```
 
 The release profile uses link-time optimisation, one codegen unit and stripped symbols.
@@ -77,13 +77,13 @@ cargo run --example probe -- 30
 While developing you start the binary often. Keep it away from the real settings:
 
 ```sh
-TUI_BTC_NO_CONFIG=1 ./target/release/tui-btc              # do not read or save anything
-TUI_BTC_CONFIG=/tmp/copy.toml ./target/release/tui-btc    # a copy of the settings file
-./target/release/tui-btc --no-config
+CHARTUI_NO_CONFIG=1 ./target/release/chartui              # do not read or save anything
+CHARTUI_CONFIG=/tmp/copy.toml ./target/release/chartui    # a copy of the settings file
+./target/release/chartui --no-config
 ```
 
 Without one of these, a key you press in a test run (a theme, the language, the timeframe) is
-written into `~/.config/tui-btc/config.toml` at the next save.
+written into `~/.config/chartui/config.toml` at the next save.
 
 ## Workflow for a change
 
@@ -107,7 +107,7 @@ written into `~/.config/tui-btc/config.toml` at the next save.
 ## Version bump
 
 The version lives in one place: `version` in `Cargo.toml`. `Cargo.lock` follows at the next
-cargo command, and `tui_btc::VERSION` picks the value up at compile time for `--version`, the
+cargo command, and `chartui::VERSION` picks the value up at compile time for `--version`, the
 help screen, the bottom bar and the `:version` command.
 
 1. Change `version` in `Cargo.toml`.

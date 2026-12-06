@@ -7,7 +7,7 @@ everyone.
 
 ## What this is
 
-tui-btc is a terminal application in Rust (ratatui) for live Binance USDT-M futures charts:
+chartui is a terminal application in Rust (ratatui) for live Binance USDT-M futures charts:
 indicators, order book, alerts, a backtester and paper trading. One package, two crates: a
 library (`src/lib.rs`) and the binary (`src/main.rs`). The interface speaks English (the default)
 and Turkish. Read [README.md](README.md) for the features and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
@@ -40,7 +40,7 @@ cargo test --test binance live_ -- --ignored              # against the real API
 cargo build --features dev --example snapshot
 ./target/debug/examples/snapshot 160x44 /tmp/screen.html --lang tr --daterange
 scripts/html2png.sh /tmp/screen.html /tmp/screen.png      # screenshot to look at
-python3 -I scripts/smoke.py "$HOME/.cargo/bin/tui-btc"    # live smoke test, about 2.5 minutes
+python3 -I scripts/smoke.py "$HOME/.cargo/bin/chartui"    # live smoke test, about 2.5 minutes
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the four checks on macOS and Ubuntu for every
@@ -65,9 +65,10 @@ Each of these was learned from a real defect. They are not open to judgement.
 5. **Tests use the public API and live in `tests/<module>.rs`.** A unit test stays in `src/`
    only when it needs a private item. A key or mouse binding is tested through `on_key` /
    `on_mouse`, asserting the direction of its effect.
-6. **Never run the app against the maintainer's real settings.** Use `TUI_BTC_NO_CONFIG=1` or a
-   temporary copy with `TUI_BTC_CONFIG`; never read, repair or print
-   `~/.config/tui-btc/config.toml` beyond what a task needs.
+6. **Never run the app against the maintainer's real settings.** Use `CHARTUI_NO_CONFIG=1` or a
+   temporary copy with `CHARTUI_CONFIG`; never read, repair or print the maintainer's settings
+   (`~/.config/chartui/config.toml`, or `~/.config/tui-btc/config.toml` from before the
+   project was renamed) beyond what a task needs.
 7. **Account access is read-only.** Keys come from the environment only, are never written to a
    file and never appear in logs or error text. Only signed GET endpoints for positions and
    balances may exist; never add an order endpoint. Keep the leak test

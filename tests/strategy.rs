@@ -1,8 +1,8 @@
 //! Integration tests exercising the behavior through the public API of the `strategy` module.
 
-use tui_btc::app::Candle;
-use tui_btc::indicators::IndicatorConfig;
-use tui_btc::strategy::*;
+use chartui::app::Candle;
+use chartui::indicators::IndicatorConfig;
+use chartui::strategy::*;
 
 fn wave_candles(n: usize) -> Vec<Candle> {
     (0..n)

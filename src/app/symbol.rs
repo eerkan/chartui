@@ -14,7 +14,7 @@ impl SymbolInfo {
     /// # Examples
     ///
     /// ```
-    /// let s = tui_btc::app::SymbolInfo::new("BTCUSDT", "BTC", 1);
+    /// let s = chartui::app::SymbolInfo::new("BTCUSDT", "BTC", 1);
     /// assert_eq!((s.pair.as_str(), s.decimals), ("BTCUSDT", 1));
     /// ```
     #[must_use]

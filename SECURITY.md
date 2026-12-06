@@ -1,12 +1,12 @@
 # Security policy
 
-tui-btc shows market data and never trades. The only secret it can ever see is an optional
+chartui shows market data and never trades. The only secret it can ever see is an optional
 **read-only** Binance API key, and keeping that key inside the process is what this page is
 about.
 
 ## Supported versions
 
-Only the newest version of `tui-btc` is supported with security fixes. The current version is
+Only the newest version of `chartui` is supported with security fixes. The current version is
 the first entry of [CHANGELOG.md](CHANGELOG.md). Fix your installation after an update with
 `cargo install --path . --locked --force`.
 
@@ -17,8 +17,9 @@ These are design rules of the code, not intentions. `AGENTS.md` forbids changing
 - **No order can be sent.** The code contains signed GET requests for positions and balances
   only (`/fapi/v3/positionRisk`, `/fapi/v3/balance`, with `v2` as a fallback). There is no code
   path that signs or sends anything else.
-- **Keys come from the environment only** (`TUI_BTC_API_KEY`, `TUI_BTC_API_SECRET`). They are
-  never written to the settings file, the paper journal, an export or a log.
+- **Keys come from the environment only** (`CHARTUI_API_KEY`, `CHARTUI_API_SECRET`; the names
+  of before the project was renamed, `TUI_BTC_API_KEY` and `TUI_BTC_API_SECRET`, are accepted
+  too). They are never written to the settings file, the paper journal, an export or a log.
 - **Keys never appear in output.** Error types carry a status code, not a URL or a signature.
   A test (`live_signed_request_rejects_bad_key_without_leaking` in `tests/binance.rs`) sends a
   deliberately wrong key to the real API and asserts that the error text contains neither the
@@ -40,7 +41,7 @@ Please do not open a public issue for a security problem.
 Report it privately to the maintainer: on GitHub through **Security → Report a vulnerability**
 (private vulnerability reporting), or by any private channel you already have. Include:
 
-- what is affected (version from `tui-btc --version`, operating system, terminal),
+- what is affected (version from `chartui --version`, operating system, terminal),
 - the steps to reproduce it, or a proof of concept,
 - what an attacker would gain.
 

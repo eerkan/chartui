@@ -27,12 +27,12 @@ fn main() {
     let url = if args.len() == 1 && args[0].starts_with("wss://") {
         args[0].clone()
     } else if args.is_empty() {
-        let app = tui_btc::app::App::new();
-        tui_btc::stream::combined_url(&app.pairs())
+        let app = chartui::app::App::new();
+        chartui::stream::combined_url(&app.pairs())
     } else {
         format!(
             "{}/stream?streams={}",
-            tui_btc::stream::ws_base(),
+            chartui::stream::ws_base(),
             args.join("/")
         )
     };
@@ -55,7 +55,7 @@ fn main() {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut feeds: BTreeMap<String, usize> = BTreeMap::new();
     let mut first: BTreeMap<String, String> = BTreeMap::new();
-    let mut app = tui_btc::app::App::new();
+    let mut app = chartui::app::App::new();
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(secs) {
         match ws.read() {
@@ -72,7 +72,7 @@ fn main() {
                 *counts.entry(short.clone()).or_default() += 1;
                 let feed = format!(
                     "{:?}",
-                    tui_btc::stream::handle_message(&mut app, t.as_str())
+                    chartui::stream::handle_message(&mut app, t.as_str())
                 );
                 *feeds.entry(format!("{short} → {feed}")).or_default() += 1;
                 first
@@ -106,7 +106,7 @@ fn main() {
         "ticker ready: {:?}  tape: {}  book ready: {}  offset: {}",
         app.tickers
             .iter()
-            .map(tui_btc::app::Ticker::ready)
+            .map(chartui::app::Ticker::ready)
             .collect::<Vec<_>>(),
         app.tape[0].len(),
         app.books[0].ready(),

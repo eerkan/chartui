@@ -2,7 +2,7 @@
 //! merging candles once time zooming goes past single-column candles, keeping the window, and
 //! being able to label the time axis of the merged candles.
 
-use tui_btc::app::*;
+use chartui::app::*;
 
 mod common;
 
@@ -36,12 +36,12 @@ fn app_with_minutes(n: usize) -> App {
 
 /// Just like the drawing does: the geometry of the selected series over the shown candles and
 /// window position.
-fn shown_geom(app: &App) -> (Shown<'_>, Option<tui_btc::chart::ChartGeom>) {
+fn shown_geom(app: &App) -> (Shown<'_>, Option<chartui::chart::ChartGeom>) {
     let shown = app.shown();
     let mut view = app.view.clone();
     view.offset = shown.offset();
-    let g = tui_btc::chart::geom(
-        ratatui::layout::Rect::new(0, 0, PLOT_W + tui_btc::chart::AXIS_W, 30),
+    let g = chartui::chart::geom(
+        ratatui::layout::Rect::new(0, 0, PLOT_W + chartui::chart::AXIS_W, 30),
         shown.candles().len(),
         &view,
     );
@@ -131,7 +131,7 @@ fn merged_candles_always_get_hour_aligned_time_labels() {
         let period = tf_ms * *agg as i64;
         assert!(all.contains(&(*tf_ms, *agg)));
         let candles: Vec<Candle> = (0..400).map(|i| candle(i * period, 1.0)).collect();
-        let ticks = tui_btc::chart::time_ticks(&candles, 0, candles.len(), period, 1);
+        let ticks = chartui::chart::time_ticks(&candles, 0, candles.len(), period, 1);
         assert!(ticks.len() >= 8, "{tf_ms} ×{agg}: {ticks:?}");
         let times: Vec<i64> = ticks.iter().map(|(i, _)| candles[*i].open_time).collect();
         // The labels are evenly spaced and the step is the expected round duration

@@ -1,4 +1,4 @@
-//! Realistic paper trading simulator and journal (`~/.config/tui-btc/paper.toml`).
+//! Realistic paper trading simulator and journal (`~/.config/chartui/paper.toml`).
 //!
 //! Virtual balance ($10,000), market and limit Long/Short orders, automatic TP / SL /
 //! liquidation triggering at the live price, a closed-trade journal and an equity curve.
@@ -114,10 +114,10 @@ pub fn reason_label(reason: &str) -> String {
 }
 
 impl PaperAccount {
-    /// Path of the journal file: `TUI_BTC_PAPER` if set, otherwise `~/.config/tui-btc/paper.toml`;
+    /// Path of the journal file: `CHARTUI_PAPER` if set, otherwise `~/.config/chartui/paper.toml`;
     /// `None` if `HOME` is unset.
     pub fn default_path() -> Option<PathBuf> {
-        crate::persist::user_path("TUI_BTC_PAPER", "paper.toml")
+        crate::persist::user_path("CHARTUI_PAPER", "paper.toml")
     }
 
     /// Parses the TOML text; missing fields take their default values, `None` on failure.

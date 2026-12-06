@@ -1,6 +1,6 @@
 //! Integration tests exercising the behavior through the public API of the `sessions` module.
 
-use tui_btc::sessions::{DAY_MS, Session, SessionSetting, Zone, settings_of};
+use chartui::sessions::{DAY_MS, Session, SessionSetting, Zone, settings_of};
 
 const HOUR: i64 = 3_600_000;
 
@@ -147,7 +147,7 @@ fn the_sessions_open_and_close_on_their_own_clock() {
         asia.level_tag('H'),
         format!(
             "{}H",
-            tui_btc::i18n::tr("ASIA")
+            chartui::i18n::tr("ASIA")
                 .chars()
                 .take(2)
                 .collect::<String>()

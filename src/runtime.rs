@@ -103,11 +103,11 @@ pub fn spawn_with_app(app: App) -> Arc<State> {
     }
 
     let ws = Arc::clone(&state);
-    spawn_thread("tui-btc-ws", move || stream::ws_loop(&ws));
+    spawn_thread("chartui-ws", move || stream::ws_loop(&ws));
     let hist = Arc::clone(&state);
-    spawn_thread("tui-btc-history", move || history_loop(&hist));
+    spawn_thread("chartui-history", move || history_loop(&hist));
     let poll = Arc::clone(&state);
-    spawn_thread("tui-btc-poll", move || poll_loop(&poll));
+    spawn_thread("chartui-poll", move || poll_loop(&poll));
     state
 }
 

@@ -323,7 +323,7 @@ pub fn execute_command(app: &mut App, raw: &str) -> Effect {
             },
         },
         "version" => {
-            app.toast(Severity::Info, format!("tui-btc v{VERSION}"));
+            app.toast(Severity::Info, format!("chartui v{VERSION}"));
         }
         // Interface language; saved to the config. The toast appears in the new language.
         "lang" | "language" => match Lang::parse(arg) {

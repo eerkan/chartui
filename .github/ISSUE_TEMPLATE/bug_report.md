@@ -21,7 +21,7 @@ Thank you for taking the time to report. Please fill in what you can.
 
 ## Your setup
 
-- Version of tui-btc (`tui-btc --version`):
+- Version of chartui (`chartui --version`):
 - Operating system:
 - Terminal emulator and its size in columns × rows:
 - Interface language (`:lang`):

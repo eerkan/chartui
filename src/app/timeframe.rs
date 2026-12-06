@@ -81,7 +81,7 @@ pub fn tf_by_interval(interval: &str) -> Option<usize> {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::tf_by_label;
+/// use chartui::app::tf_by_label;
 /// assert_eq!(tf_by_label(" 1H "), Some(3));
 /// assert_eq!(tf_by_label("2h"), None);
 /// ```
@@ -118,7 +118,7 @@ pub const fn candle_countdown(now: i64, period_ms: i64) -> i64 {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_countdown;
+/// use chartui::app::fmt_countdown;
 /// assert_eq!(fmt_countdown(299_000, 300_000), "04:59");
 /// assert_eq!(fmt_countdown(2 * 86_400_000 + 7_200_000, 7 * 86_400_000), "2d 02:00");
 /// ```

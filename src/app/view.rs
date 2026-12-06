@@ -102,7 +102,7 @@ pub const AUTO_PITCH: usize = 3;
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::candles_that_fit;
+/// use chartui::app::candles_that_fit;
 /// assert_eq!(candles_that_fit(170, 3), 56);
 /// assert_eq!(candles_that_fit(20, 14), 1);
 /// ```
@@ -1078,7 +1078,7 @@ impl App {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::window;
+/// use chartui::app::window;
 /// assert_eq!(window(100, 40, 0), (60, 40));
 /// assert_eq!(window(100, 40, 80), (0, 20));
 /// assert_eq!(window(0, 40, 0), (0, 0));

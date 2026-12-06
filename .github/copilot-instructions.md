@@ -1,6 +1,6 @@
 # Instructions for GitHub Copilot
 
-tui-btc is a terminal application in Rust (ratatui) for live Binance USDT-M futures charts.
+chartui is a terminal application in Rust (ratatui) for live Binance USDT-M futures charts.
 One package: a library (`src/lib.rs`) and a binary (`src/main.rs`).
 
 The complete rules for AI agents are in [AGENTS.md](../AGENTS.md) at the root of the repository.
@@ -16,8 +16,8 @@ Read it before anything but a trivial change. The points that matter most:
   test that was seen failing first.
 - **Account access is read-only.** Keys come from the environment only and never appear in
   files, logs or error text; there is no order endpoint and there must never be one.
-- **Never run the app against the maintainer's settings**: use `TUI_BTC_NO_CONFIG=1` or a
-  temporary copy with `TUI_BTC_CONFIG`.
+- **Never run the app against the maintainer's settings**: use `CHARTUI_NO_CONFIG=1` or a
+  temporary copy with `CHARTUI_CONFIG`.
 - **Do not commit** unless asked.
 
 Checks that must pass:

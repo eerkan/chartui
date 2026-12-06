@@ -49,8 +49,8 @@ pub struct CvdPoint {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::Candle;
-/// use tui_btc::indicators::cvd;
+/// use chartui::app::Candle;
+/// use chartui::indicators::cvd;
 /// let mk = |buy| Candle { volume: 10.0, buy_volume: buy, ..Candle::default() };
 /// // 60% of the volume is buy: delta = 2 * 6 - 10 = +2; 40%: -2
 /// let c = cvd(&[mk(6.0), mk(4.0)]);

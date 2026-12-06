@@ -4,7 +4,7 @@
 > change anything it describes, update it in the same change; the checklist is in
 > [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
 
-tui-btc is configured in four places, in this order of precedence for one session: environment
+chartui is configured in four places, in this order of precedence for one session: environment
 variables that point elsewhere (file locations, colours, notifications), the command line, the
 settings file and the built-in defaults.
 
@@ -12,8 +12,8 @@ settings file and the built-in defaults.
 
 | File | Content | Default location |
 | --- | --- | --- |
-| `config.toml` | Settings, watch list, drawings, alerts, tracked positions, saved workspaces | `~/.config/tui-btc/config.toml` |
-| `paper.toml` | Paper trading account: balance, open positions and orders, journal | `~/.config/tui-btc/paper.toml` |
+| `config.toml` | Settings, watch list, drawings, alerts, tracked positions, saved workspaces | `~/.config/chartui/config.toml` |
+| `paper.toml` | Paper trading account: balance, open positions and orders, journal | `~/.config/chartui/paper.toml` |
 
 Both files are written by the application; you normally never edit them by hand.
 
@@ -24,8 +24,12 @@ Both files are written by the application; you normally never edit them by hand.
   an error toast. When the broken file could not be moved (the directory is not writable),
   nothing is written to it in that session.
 - **Missing fields** are read with their default values, so an old file keeps working.
-- **Turning persistence off:** `TUI_BTC_NO_CONFIG=1` or `--no-config` stops the app from reading
+- **Turning persistence off:** `CHARTUI_NO_CONFIG=1` or `--no-config` stops the app from reading
   or saving both files.
+- **From the former name of the project:** it was called tui-btc before. While
+  `~/.config/chartui/` has no `config.toml` (or `paper.toml`) and `~/.config/tui-btc/` has one,
+  the file is copied there the first time the app looks for it; the old file stays where it is.
+  When both places have the file, the one in `~/.config/chartui/` is used.
 
 ## Settings file
 
@@ -119,10 +123,10 @@ The interface language is described in [I18N](I18N.md).
 ## Command line
 
 ```text
-tui-btc [SYMBOL...] [OPTIONS]
+chartui [SYMBOL...] [OPTIONS]
 ```
 
-Positional arguments are the symbols to watch (`tui-btc SOL BTC`). They are added to the watch
+Positional arguments are the symbols to watch (`chartui SOL BTC`). They are added to the watch
 list and the first one is selected.
 
 ### Options
@@ -152,16 +156,21 @@ printed in the language of `--lang` and the exit code is 2.
 
 | Variable | Meaning |
 | --- | --- |
-| `TUI_BTC_CONFIG` | Path of the settings file instead of `~/.config/tui-btc/config.toml`. |
-| `TUI_BTC_NO_CONFIG` | `1`, `true` or `yes`: do not read or save the settings and the paper journal (same as `--no-config`). |
-| `TUI_BTC_PAPER` | Path of the paper journal instead of `~/.config/tui-btc/paper.toml`. |
-| `TUI_BTC_COLOR` | Forces the colour depth: `truecolor` (also `24bit`, `rgb`) or `256` (also `indexed`). Without it the depth is detected from the terminal. |
-| `TUI_BTC_EXPORT_DIR` | Directory for the CSV exports instead of `~/Downloads`. |
-| `TUI_BTC_NO_NOTIFY` | `1`, `true` or `yes`: no terminal bell, no desktop notification, no remote message when an alert triggers. |
-| `TUI_BTC_API_KEY`, `TUI_BTC_API_SECRET` | Connects a live Binance account **read-only**; see below. |
-| `TUI_BTC_WEBHOOK_URL` | Discord or Slack incoming webhook; the alert text is sent in the `content` and `text` fields. |
-| `TUI_BTC_TELEGRAM_TOKEN`, `TUI_BTC_TELEGRAM_CHAT` | Telegram bot token and chat id; both are needed. |
+| `CHARTUI_CONFIG` | Path of the settings file instead of `~/.config/chartui/config.toml`. |
+| `CHARTUI_NO_CONFIG` | `1`, `true` or `yes`: do not read or save the settings and the paper journal (same as `--no-config`). |
+| `CHARTUI_PAPER` | Path of the paper journal instead of `~/.config/chartui/paper.toml`. |
+| `CHARTUI_COLOR` | Forces the colour depth: `truecolor` (also `24bit`, `rgb`) or `256` (also `indexed`). Without it the depth is detected from the terminal. |
+| `CHARTUI_EXPORT_DIR` | Directory for the CSV exports instead of `~/Downloads`. |
+| `CHARTUI_NO_NOTIFY` | `1`, `true` or `yes`: no terminal bell, no desktop notification, no remote message when an alert triggers. |
+| `CHARTUI_API_KEY`, `CHARTUI_API_SECRET` | Connects a live Binance account **read-only**; see below. |
+| `CHARTUI_WEBHOOK_URL` | Discord or Slack incoming webhook; the alert text is sent in the `content` and `text` fields. |
+| `CHARTUI_TELEGRAM_TOKEN`, `CHARTUI_TELEGRAM_CHAT` | Telegram bot token and chat id; both are needed. |
 | `BINANCE_FAPI_BASE`, `BINANCE_SPOT_BASE`, `BINANCE_FAPI_WS` | Custom REST and WebSocket endpoints (for tests or a proxy). |
+
+The project was called tui-btc before, and a variable of that name is still read when the one of
+the new name is not set: `TUI_BTC_CONFIG`, `TUI_BTC_NO_CONFIG`, `TUI_BTC_PAPER`, `TUI_BTC_COLOR`,
+`TUI_BTC_EXPORT_DIR`, `TUI_BTC_NO_NOTIFY`, `TUI_BTC_API_KEY`, `TUI_BTC_API_SECRET`,
+`TUI_BTC_WEBHOOK_URL`, `TUI_BTC_TELEGRAM_TOKEN` and `TUI_BTC_TELEGRAM_CHAT`.
 
 Nothing is sent anywhere unless a notification target is configured: without these variables the
 app only talks to Binance, Bybit and OKX for market data. The alert text contains the symbol and
@@ -170,9 +179,9 @@ the condition only.
 ### Live account (read-only)
 
 ```sh
-export TUI_BTC_API_KEY=...        # a key with read permission only
-export TUI_BTC_API_SECRET=...
-tui-btc                           # O → "Live account (read-only)"
+export CHARTUI_API_KEY=...        # a key with read permission only
+export CHARTUI_API_SECRET=...
+chartui                           # O → "Live account (read-only)"
 ```
 
 - Only two signed **GET** endpoints are ever called (`positionRisk` and `balance`); the app has

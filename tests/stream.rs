@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `stream` module.
 
-use tui_btc::app::{App, Level, Ticker};
-use tui_btc::stream::*;
+use chartui::app::{App, Level, Ticker};
+use chartui::stream::*;
 
 fn app() -> App {
     let mut app = App::new();
@@ -52,11 +52,11 @@ fn applies_each_stream_kind() {
     let kline = r#"{"stream":"btcusdt@kline_1m","data":{"e":"kline","E":1,"s":"BTCUSDT","k":{"t":1795466100000,"T":1795466159999,"o":"61166.80","c":"61149.90","h":"61166.80","l":"61140.10","v":"20.543","V":"12.100","q":"1256321.23","n":755,"x":false,"i":"1m"}}}"#;
     assert_eq!(handle_message(&mut app, kline), Feed::Kline);
     assert_eq!(
-        app.series(0, tui_btc::app::TF_1M).unwrap().candles[0].close,
+        app.series(0, chartui::app::TF_1M).unwrap().candles[0].close,
         61149.9
     );
     assert_eq!(
-        app.series(0, tui_btc::app::TF_1M).unwrap().candles[0].buy_volume,
+        app.series(0, chartui::app::TF_1M).unwrap().candles[0].buy_volume,
         12.1
     );
 
@@ -107,8 +107,8 @@ fn placeholder_zero_trades_leave_the_chart_untouched() {
     // a trade, it reset the last candle's low and close, drawing a giant spike down to zero.
     let raw = r#"{"stream":"btcusdt@trade","data":{"e":"trade","E":1796477651634,"T":1796477651634,"s":"BTCUSDT","t":8439228159,"p":"0","q":"0","X":"NA","m":true,"st":1}}"#;
     let mut app = app();
-    let boundary = tui_btc::app::now_ms().div_euclid(60_000) * 60_000;
-    app.series_mut(0, tui_btc::app::TF_1M).candles = vec![tui_btc::app::Candle {
+    let boundary = chartui::app::now_ms().div_euclid(60_000) * 60_000;
+    app.series_mut(0, chartui::app::TF_1M).candles = vec![chartui::app::Candle {
         open_time: boundary,
         open: 61_000.0,
         high: 61_100.0,
@@ -116,11 +116,11 @@ fn placeholder_zero_trades_leave_the_chart_untouched() {
         close: 61_050.0,
         ..Default::default()
     }];
-    app.series_mut(0, tui_btc::app::TF_1M).loaded = true;
+    app.series_mut(0, chartui::app::TF_1M).loaded = true;
 
     // The event type is known (the connection is live) but nothing is written anywhere
     assert_eq!(handle_message(&mut app, raw), Feed::Trade);
-    let c = app.series(0, tui_btc::app::TF_1M).unwrap().candles[0];
+    let c = app.series(0, chartui::app::TF_1M).unwrap().candles[0];
     assert_eq!(
         (c.high, c.low, c.close),
         (61_100.0, 60_900.0, 61_050.0),
@@ -133,7 +133,7 @@ fn placeholder_zero_trades_leave_the_chart_untouched() {
     assert_eq!(app.tickers[0].low, 59_900.0, "the 24h low is not reset");
     assert!(app.tape[0].is_empty(), "does not enter the trade tape");
     assert!(
-        app.series(0, tui_btc::app::TF_1S).is_none(),
+        app.series(0, chartui::app::TF_1S).is_none(),
         "no 1s series is created"
     );
 }

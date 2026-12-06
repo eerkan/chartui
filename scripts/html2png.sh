@@ -10,9 +10,9 @@ in=$1
 out=$2
 scale=${3:-2}
 
-# Read the cell size from the file: "<!-- tui-btc snapshot: 200x52 cells, 9x18 px -->"
+# Read the cell size from the file: "<!-- chartui snapshot: 200x52 cells, 9x18 px -->"
 size=$(sed -n 's/.*snapshot: \([0-9]*\)x\([0-9]*\) cells, \([0-9]*\)x\([0-9]*\) px.*/\1 \2 \3 \4/p' "$in")
-[ -n "$size" ] || { echo "not a tui-btc snapshot file: $in" >&2; exit 1; }
+[ -n "$size" ] || { echo "not a chartui snapshot file: $in" >&2; exit 1; }
 set -- $size
 width=$(( $1 * $3 ))
 height=$(( $2 * $4 ))

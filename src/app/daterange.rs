@@ -60,7 +60,7 @@ fn parse_time(text: &str) -> Option<(u32, u32, u32)> {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::parse_datetime;
+/// use chartui::app::parse_datetime;
 /// let d = parse_datetime("2024-03-10").expect("date");
 /// assert!(d.date_only);
 /// assert!(parse_datetime("10.03.2024 14:30").is_some());
@@ -112,7 +112,7 @@ pub fn parse_datetime(text: &str) -> Option<ParsedDate> {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_datetime;
+/// use chartui::app::fmt_datetime;
 /// let text = fmt_datetime(0);
 /// assert_eq!(text.len(), 16, "{text}");
 /// assert_eq!(&text[4..5], "-");
@@ -142,7 +142,7 @@ pub fn fmt_date(ms: i64) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::fmt_span;
+/// use chartui::app::fmt_span;
 /// assert_eq!(fmt_span(86_400_000), "1 day");
 /// assert_eq!(fmt_span(90_000), "1 minute 30 seconds");
 /// ```
@@ -192,7 +192,7 @@ pub fn fmt_span(ms: i64) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::year_start_ms;
+/// use chartui::app::year_start_ms;
 /// // 2024-06-15T12:00:00Z, after the year start and within one year
 /// let jan = year_start_ms(1_718_753_600_000);
 /// assert!(jan < 1_718_753_600_000 && jan > 1_718_753_600_000 - 366 * 86_400_000);
@@ -273,7 +273,7 @@ fn grouped(n: usize) -> String {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::{fmt_plan, plan_range};
+/// use chartui::app::{fmt_plan, plan_range};
 /// const H: i64 = 3_600_000;
 /// let plan = plan_range(0, 7 * 24 * H, 3).expect("plan");
 /// assert_eq!(fmt_plan(0, 7 * 24 * H, plan), "7 days · 1h · 169 candles");

@@ -2,17 +2,17 @@
 
 use std::time::Duration;
 
-use ratatui::Terminal;
-use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
-use tui_btc::app::{
+use chartui::app::{
     AlertKind, AlertOptions, App, ChartMode, LayoutMode, Liquidation, Modal, Position as TradePos,
     PriceChart, Ruler, ScannerTab, Side, SubPane, TrendLine,
 };
-use tui_btc::export::buffer_to_html;
-use tui_btc::strategy::StrategyId;
-use tui_btc::theme::{Theme, ThemeId};
-use tui_btc::ui;
+use chartui::export::buffer_to_html;
+use chartui::strategy::StrategyId;
+use chartui::theme::{Theme, ThemeId};
+use chartui::ui;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 
 struct Opts {
     size: (u16, u16),
@@ -37,7 +37,7 @@ struct Opts {
     structure: bool,
     sessions: bool,
     /// A session of the settings: `--session FRA=09:00-17:30:utc`
-    session: Option<tui_btc::sessions::SessionSetting>,
+    session: Option<chartui::sessions::SessionSetting>,
     liq: bool,
     depth: bool,
     funding: bool,
@@ -70,7 +70,7 @@ struct Opts {
     /// Number of candles merged into one column (the time zoom's merge step)
     agg: Option<usize>,
     /// UI language (`--lang en|tr`); English is the default
-    lang: Option<tui_btc::i18n::Lang>,
+    lang: Option<chartui::i18n::Lang>,
     price_zoom: Option<i32>,
     price_pan: Option<f64>,
     range: bool,
@@ -226,12 +226,12 @@ fn parse() -> Result<Opts, String> {
                     }
                     _ => (end, None),
                 };
-                opts.session = Some(tui_btc::sessions::SessionSetting {
+                opts.session = Some(chartui::sessions::SessionSetting {
                     name: name.into(),
                     start: start.into(),
                     end: end.into(),
-                    zone: zone.map_or(tui_btc::sessions::Zone::Local, |z| {
-                        tui_btc::sessions::Zone::parse(z).unwrap_or(tui_btc::sessions::Zone::Local)
+                    zone: zone.map_or(chartui::sessions::Zone::Local, |z| {
+                        chartui::sessions::Zone::parse(z).unwrap_or(chartui::sessions::Zone::Local)
                     }),
                 });
             }
@@ -265,7 +265,7 @@ fn parse() -> Result<Opts, String> {
             "--lang" => {
                 let v = next().ok_or("--lang needs a language (en or tr)")?;
                 opts.lang = Some(
-                    tui_btc::i18n::Lang::parse(&v)
+                    chartui::i18n::Lang::parse(&v)
                         .ok_or_else(|| format!("--lang: invalid language {v}"))?,
                 );
             }
@@ -300,7 +300,7 @@ fn parse() -> Result<Opts, String> {
 fn build_app(opts: &Opts) -> App {
     let mut app = match opts.live {
         Some(secs) => {
-            let state = tui_btc::runtime::spawn();
+            let state = chartui::runtime::spawn();
             if let Some(s) = opts.symbol {
                 state.lock().set_symbol(s);
             }
@@ -319,12 +319,12 @@ fn build_app(opts: &Opts) -> App {
                     Some("request could not be sent: timed out".to_string());
                 app.last_error = Some((
                     "request could not be sent".to_string(),
-                    tui_btc::app::now_ms(),
+                    chartui::app::now_ms(),
                 ));
             }
             return app;
         }
-        None => tui_btc::sample::sample_app(),
+        None => chartui::sample::sample_app(),
     };
     if let Some(s) = opts.symbol {
         app.set_symbol(s);
@@ -355,7 +355,7 @@ fn build_app(opts: &Opts) -> App {
     if let Some(session) = opts
         .session
         .as_ref()
-        .and_then(tui_btc::sessions::SessionSetting::session)
+        .and_then(chartui::sessions::SessionSetting::session)
     {
         app.sessions.push(session);
         app.view.show_sessions = true;
@@ -524,7 +524,7 @@ fn build_app(opts: &Opts) -> App {
     app
 }
 
-fn render(app: &App, theme: &Theme, size: (u16, u16)) -> (Buffer, tui_btc::ui::HitAreas) {
+fn render(app: &App, theme: &Theme, size: (u16, u16)) -> (Buffer, chartui::ui::HitAreas) {
     let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).expect("test backend");
     let mut hits = ui::HitAreas::default();
     terminal
@@ -543,18 +543,18 @@ fn main() {
     };
     // The language is selected before the messages formed while the sample data is built
     if let Some(lang) = opts.lang {
-        tui_btc::i18n::set_lang(lang);
+        chartui::i18n::set_lang(lang);
     }
     let theme = Theme::for_id(opts.theme, !opts.indexed);
     let mut app = build_app(&opts);
 
     if let Some(p) = opts.pitch {
-        app.view.pitch = p.clamp(tui_btc::app::MIN_PITCH, tui_btc::app::MAX_PITCH);
+        app.view.pitch = p.clamp(chartui::app::MIN_PITCH, chartui::app::MAX_PITCH);
     }
     if let Some(a) = opts.agg {
         // Merging works only on single-column candles
         app.view.agg = a.max(1);
-        app.view.pitch = tui_btc::app::MIN_PITCH;
+        app.view.pitch = chartui::app::MIN_PITCH;
     }
     if opts.range {
         // History range view: 2024-03-10 → 2024-03-15 (the candles are sample data)
@@ -619,7 +619,7 @@ fn main() {
     }
     if let Some(back) = replay {
         app.start_replay(Some(back));
-        app.replay_play(tui_btc::app::now_ms());
+        app.replay_play(chartui::app::now_ms());
     }
 
     let (buffer, hits) = render(&app, &theme, opts.size);

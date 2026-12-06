@@ -1,6 +1,6 @@
 # Code of conduct
 
-tui-btc is a small, personal open-source project. These few rules keep it a place where people
+chartui is a small, personal open-source project. These few rules keep it a place where people
 enjoy contributing.
 
 ## The rules

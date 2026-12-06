@@ -86,7 +86,7 @@ pub(super) fn render_help(f: &mut Frame, area: Rect, th: &Theme) {
     dim_background(f, area, popup, th);
     f.render_widget(Clear, popup);
 
-    let title = t!("Keys & Shortcuts · tui-btc v{}", VERSION);
+    let title = t!("Keys & Shortcuts · chartui v{}", VERSION);
     let block = modal_block(&title, th);
     let inner = block.inner(popup).inner(Margin::new(2, 1));
     f.render_widget(block, popup);

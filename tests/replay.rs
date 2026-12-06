@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `app` module: the
 //! bar replay.
 
-use tui_btc::app::{AlertKind, AlertOptions, App, TF_1M, Ticker, now_ms};
+use chartui::app::{AlertKind, AlertOptions, App, TF_1M, Ticker, now_ms};
 
 mod common;
 

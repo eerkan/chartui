@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `binance` module.
 
-use tui_btc::app::{Candle, Level, Series, now_ms};
-use tui_btc::binance::*;
+use chartui::app::{Candle, Level, Series, now_ms};
+use chartui::binance::*;
 
 mod common;
 

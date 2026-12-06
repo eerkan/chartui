@@ -54,8 +54,8 @@ pub struct Built {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::{Candle, PriceChart};
-/// use tui_btc::indicators::bricks::{Built, newest_forming};
+/// use chartui::app::{Candle, PriceChart};
+/// use chartui::indicators::bricks::{Built, newest_forming};
 ///
 /// let mut built = Built::default();
 /// built.units.push(Candle { high: 103.0, low: 100.0, ..Candle::default() });
@@ -79,8 +79,8 @@ pub fn newest_forming(built: &Built, chart: PriceChart, size: f64) -> bool {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::Candle;
-/// use tui_btc::indicators::bricks::anchor;
+/// use chartui::app::Candle;
+/// use chartui::indicators::bricks::anchor;
 ///
 /// let hour = 3_600_000;
 /// let at = |open_time| Candle {
@@ -107,8 +107,8 @@ pub fn anchor(candles: &[Candle]) -> usize {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::{Candle, PriceChart};
-/// use tui_btc::indicators::bricks::build;
+/// use chartui::app::{Candle, PriceChart};
+/// use chartui::indicators::bricks::build;
 ///
 /// // Range bars of 5: the newest bar is still forming
 /// let closes = [100.0, 103.0, 107.0, 104.0, 99.0];

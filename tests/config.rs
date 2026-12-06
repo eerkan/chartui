@@ -1,15 +1,16 @@
 //! Integration tests exercising the behavior through the public API of the `config` module.
 
-use std::fs;
-use tui_btc::app::now_ms;
-use tui_btc::app::{
+use chartui::app::now_ms;
+use chartui::app::{
     AlertKind, AlertOptions, App, ChartMode, LayoutMode, Position, Side, SubPane, SymbolInfo,
     TrendLine,
 };
-use tui_btc::config::*;
-use tui_btc::sessions::Zone;
-use tui_btc::strategy::{BacktestSettings, Direction};
-use tui_btc::theme::ThemeId;
+use chartui::config::*;
+use chartui::persist::{former_env, user_file};
+use chartui::sessions::Zone;
+use chartui::strategy::{BacktestSettings, Direction};
+use chartui::theme::ThemeId;
+use std::fs;
 
 #[test]
 fn roundtrip_preserves_v4_fields() {
@@ -59,7 +60,7 @@ fn roundtrip_preserves_v4_fields() {
     });
 
     let cfg = Config::from_app(&app);
-    let dir = std::env::temp_dir().join(format!("tui-btc-cfg-v4-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("chartui-cfg-v4-{}", std::process::id()));
     let file = dir.join("config.toml");
     cfg.save_to(&file).expect("save");
     let loaded = Config::load_from(&file).expect("load");
@@ -101,8 +102,8 @@ fn roundtrip_preserves_v4_fields() {
 
 mod common;
 
+use chartui::persist::Loaded;
 use common::TempDir;
-use tui_btc::persist::Loaded;
 
 #[test]
 fn corrupt_file_is_kept_as_backup_instead_of_being_overwritten() {
@@ -227,7 +228,7 @@ fn workspace_records_saved_by_older_versions_still_load() {
 
 #[test]
 fn every_chart_type_round_trips_through_the_settings_file() {
-    let dir = std::env::temp_dir().join(format!("tui-btc-cfg-chart-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("chartui-cfg-chart-{}", std::process::id()));
     let file = dir.join("config.toml");
     for (mode, spelled) in [
         (ChartMode::Candles, "candles"),
@@ -322,4 +323,69 @@ end = "17:00"
     assert_eq!(saved.sessions.len(), 2);
     assert_eq!(saved.sessions[0].start, "09:00");
     assert_eq!(saved.sessions[1].zone, Zone::NewYork);
+}
+
+#[test]
+fn a_user_file_is_copied_once_from_the_folder_of_the_former_name() {
+    let home = std::env::temp_dir().join(format!("chartui-cfg-home-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    let new_dir = home.join(".config").join("chartui");
+    let old_dir = home.join(".config").join("tui-btc");
+
+    // A fresh home: the file has its place, and nothing is created before it is written
+    let fresh = user_file(&home, "config.toml");
+    assert_eq!(fresh, new_dir.join("config.toml"));
+    assert!(!fresh.exists() && !new_dir.exists());
+
+    // A file written under the former name of the project is copied there; the old one stays
+    fs::create_dir_all(&old_dir).unwrap();
+    fs::write(old_dir.join("config.toml"), "lang = \"tr\"\n").unwrap();
+    assert_eq!(user_file(&home, "config.toml"), fresh);
+    assert_eq!(fs::read_to_string(&fresh).unwrap(), "lang = \"tr\"\n");
+    assert!(old_dir.join("config.toml").exists());
+    assert!(
+        !new_dir.join("config.copying").exists(),
+        "no temporary file is left"
+    );
+
+    // From then on the new file is the one that counts
+    fs::write(old_dir.join("config.toml"), "lang = \"en\"\n").unwrap();
+    assert_eq!(
+        fs::read_to_string(user_file(&home, "config.toml")).unwrap(),
+        "lang = \"tr\"\n"
+    );
+
+    // A file the old folder does not have is only given its place
+    let paper = user_file(&home, "paper.toml");
+    assert_eq!(paper, new_dir.join("paper.toml"));
+    assert!(!paper.exists());
+
+    // A new file is used even when the old folder has one
+    fs::write(&paper, "balance = 1.0\n").unwrap();
+    fs::write(old_dir.join("paper.toml"), "balance = 2.0\n").unwrap();
+    assert_eq!(
+        fs::read_to_string(user_file(&home, "paper.toml")).unwrap(),
+        "balance = 1.0\n"
+    );
+
+    // When the copy cannot be made (the new folder cannot be created), the old file is used
+    fs::remove_dir_all(&new_dir).unwrap();
+    fs::write(&new_dir, "not a folder").unwrap();
+    assert_eq!(user_file(&home, "config.toml"), old_dir.join("config.toml"));
+
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_variable_of_the_former_name_stands_in_for_its_new_one() {
+    assert_eq!(former_env("CHARTUI_API_KEY"), Some("TUI_BTC_API_KEY"));
+    assert_eq!(former_env("CHARTUI_NO_CONFIG"), Some("TUI_BTC_NO_CONFIG"));
+    assert_eq!(
+        former_env("CHARTUI_TELEGRAM_CHAT"),
+        Some("TUI_BTC_TELEGRAM_CHAT")
+    );
+    // A variable that is not the project's own has no former name
+    assert_eq!(former_env("BINANCE_SPOT_BASE"), None);
+    assert_eq!(former_env("HOME"), None);
+    assert_eq!(former_env("TUI_BTC_API_KEY"), None);
 }

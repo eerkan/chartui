@@ -27,9 +27,9 @@ const CW: u16 = 9;
 const CH: u16 = 18;
 const FONT: u16 = 15;
 
-/// Export directory: `TUI_BTC_EXPORT_DIR` > `~/Downloads` > system temp directory.
+/// Export directory: `CHARTUI_EXPORT_DIR` > `~/Downloads` > system temp directory.
 fn export_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("TUI_BTC_EXPORT_DIR").filter(|d| !d.is_empty()) {
+    if let Some(dir) = crate::persist::var_os("CHARTUI_EXPORT_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }
     if let Some(home) = std::env::var_os("HOME") {
@@ -44,7 +44,7 @@ fn export_dir() -> PathBuf {
 fn default_filename(app: &App, ext: &str) -> PathBuf {
     let stamp = Local::now().format("%Y%m%d-%H%M%S");
     let name = format!(
-        "tui-btc-{}-{}-{stamp}.{ext}",
+        "chartui-{}-{}-{stamp}.{ext}",
         app.info().pair,
         app.tf().label
     );
@@ -164,7 +164,7 @@ pub fn export_png_to(app: &App, theme: &Theme, size: (u16, u16), path: &Path) ->
 /// If the journal has no entries or the file cannot be written.
 pub fn export_paper_journal_csv(journal: &[JournalEntry]) -> Result<PathBuf> {
     let stamp = Local::now().format("%Y%m%d-%H%M%S");
-    let path = export_dir().join(format!("tui-btc-paper-journal-{stamp}.csv"));
+    let path = export_dir().join(format!("chartui-paper-journal-{stamp}.csv"));
     export_paper_journal_to(journal, &path)?;
     Ok(path)
 }
@@ -313,7 +313,7 @@ pub fn buffer_to_html(buf: &Buffer, theme: &Theme) -> String {
     let area = buf.area;
     let mut out = format!(
         "<!doctype html><meta charset=\"utf-8\">\
-<!-- tui-btc snapshot: {}x{} cells, {CW}x{CH} px -->\
+<!-- chartui snapshot: {}x{} cells, {CW}x{CH} px -->\
 <style>{}</style><div id=\"t\" style=\"position:relative;overflow:hidden;width:{}px;height:{}px\">",
         area.width,
         area.height,

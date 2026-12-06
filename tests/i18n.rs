@@ -9,17 +9,17 @@ use std::fmt::Display;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use tui_btc::app::{
+use chartui::app::{
     ChartMode, LayoutMode, ScannerTab, SubPane, fmt_countdown, fmt_date, fmt_duration, fmt_plan,
     fmt_span,
 };
-use tui_btc::config::Config;
-use tui_btc::i18n::{ENTRIES, Lang, format as fmt, lang, tr, tr_in};
-use tui_btc::indicators::CandlePatternKind;
-use tui_btc::paper::{REASON_LIQ, REASON_MANUAL, reason_label};
-use tui_btc::strategy::StrategyId;
-use tui_btc::t;
-use tui_btc::theme::ThemeId;
+use chartui::config::Config;
+use chartui::i18n::{ENTRIES, Lang, format as fmt, lang, tr, tr_in};
+use chartui::indicators::CandlePatternKind;
+use chartui::paper::{REASON_LIQ, REASON_MANUAL, reason_label};
+use chartui::strategy::StrategyId;
+use chartui::t;
+use chartui::theme::ThemeId;
 
 fn project_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -271,7 +271,7 @@ fn opens(kind: &Kind, toks: &[Tok], i: usize) -> bool {
     }
 }
 
-/// Finds the translation calls of a token list: `t!("…", a, b)`, `crate::t!(…)`, `tui_btc::t!(…)`,
+/// Finds the translation calls of a token list: `t!("…", a, b)`, `crate::t!(…)`, `chartui::t!(…)`,
 /// `tr("…")` and `tr_in(lang, "…")`.
 fn translation_uses<'a>(toks: &'a [Tok], skip: &[Range<usize>]) -> Vec<Use<'a>> {
     let mut uses = Vec::new();
@@ -730,7 +730,7 @@ fn english_dates_follow_the_language() {
     assert!(!date.contains('.'), "{date}");
     // In a plan the thousands separator is a comma in English: `1.441` would read as a decimal
     // (five days do not fit in 1m, the plan drops to 5m)
-    let plan = tui_btc::app::plan_range(0, 5 * day, 8).expect("plan");
+    let plan = chartui::app::plan_range(0, 5 * day, 8).expect("plan");
     assert_eq!(fmt_plan(0, 5 * day, plan), "5 days · 5m · 1,441 candles");
 }
 
@@ -765,7 +765,7 @@ fn english_messages_are_formatted_and_pluralised() {
 #[test]
 fn config_defaults_to_english_and_keeps_the_chosen_language() {
     assert_eq!(Config::default().lang, Lang::En);
-    assert_eq!(Config::from_app(&tui_btc::app::App::new()).lang, Lang::En);
+    assert_eq!(Config::from_app(&chartui::app::App::new()).lang, Lang::En);
     let cfg = Config::parse("lang = \"tr\"\n").expect("parse");
     assert_eq!(cfg.lang, Lang::Tr);
     let text = toml::to_string(&cfg).expect("toml");

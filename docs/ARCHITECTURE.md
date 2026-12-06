@@ -4,9 +4,9 @@
 > change anything it describes, update it in the same change; the checklist is in
 > [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
 
-tui-btc is one Rust package with two crates in it:
+chartui is one Rust package with two crates in it:
 
-- the **library** (`src/lib.rs`, crate `tui_btc`): state, data, drawing and input. Everything here
+- the **library** (`src/lib.rs`, crate `chartui`): state, data, drawing and input. Everything here
   is independent of the terminal and of the clock, so it can be tested with sample data.
 - the **binary** (`src/main.rs`): command line, terminal set-up, the event loop, exports and
   alert notifications. It is the only place that owns a real terminal.
@@ -17,7 +17,7 @@ The binary depends on the library; nothing in the library depends on the binary.
 
 ```text
                  Binance                       user files
-   REST  ───────▶ binance.rs ◀──────┐         (~/.config/tui-btc/)
+   REST  ───────▶ binance.rs ◀──────┐         (~/.config/chartui/)
    WS    ───────▶ stream.rs         │              ▲          │
                     │               │          persist.rs   export.rs
                     │          runtime.rs            ▲          ▲
@@ -175,11 +175,11 @@ See [I18N](I18N.md) for the model and its rules.
 | Thread | Started by | Work |
 | --- | --- | --- |
 | main thread | `main.rs` | Terminal, event loop, drawing. |
-| `tui-btc-ws` | `runtime::spawn` | `stream::ws_loop`: keeps the WebSocket up, parses messages, applies them to the state. |
-| `tui-btc-history` | `runtime::spawn` | `history_loop`: REST history, the symbol catalog and the other timeframes of the MTF layout. |
-| `tui-btc-poll` | `runtime::spawn` | `poll_loop`: periodic REST refreshes, the scanner, spot basis, 1-second trades. |
-| `tui-btc-notify` | `main.rs` | One macOS desktop notification per triggered alert (`osascript`). |
-| `tui-btc-webhook` | `notify.rs` | Remote notification per triggered alert, when a target is configured. |
+| `chartui-ws` | `runtime::spawn` | `stream::ws_loop`: keeps the WebSocket up, parses messages, applies them to the state. |
+| `chartui-history` | `runtime::spawn` | `history_loop`: REST history, the symbol catalog and the other timeframes of the MTF layout. |
+| `chartui-poll` | `runtime::spawn` | `poll_loop`: periodic REST refreshes, the scanner, spot basis, 1-second trades. |
+| `chartui-notify` | `main.rs` | One macOS desktop notification per triggered alert (`osascript`). |
+| `chartui-webhook` | `notify.rs` | Remote notification per triggered alert, when a target is configured. |
 
 All threads share one `Arc<State>`, which holds the `App` behind a mutex and the shared REST
 client. The lock is held only for short spans: applying a message, handling a key, drawing a
@@ -251,6 +251,14 @@ frame. Network requests and file writes happen outside it.
 a temporary file first, then a rename. A file that cannot be parsed is moved to
 `<name>.broken-<timestamp>` and the app starts with the defaults. See
 [Configuration](CONFIGURATION.md).
+
+The project was called tui-btc before, and what was set up under that name keeps working. The
+user files live in `~/.config/chartui/`; a file of the former folder (`~/.config/tui-btc/`) is
+copied into the new one the first time it is asked for (`persist::user_file`). Every environment
+variable of the project is read through `persist::var` or `persist::var_os`, which fall back to
+the variable of the former name (`TUI_BTC_...`) when the one of the new name (`CHARTUI_...`) is
+not set; `notify::remote_targets` takes its reader as a parameter, so the tests need no
+environment.
 
 ### Interface language
 

@@ -1,4 +1,4 @@
-//! Command-line arguments (`tui-btc SOLUSDT --tf 1d --theme tokyo --split mtf`).
+//! Command-line arguments (`chartui SOLUSDT --tf 1d --theme tokyo --split mtf`).
 
 use std::fmt::Write as _;
 
@@ -37,9 +37,9 @@ pub struct CliOpts {
 
 /// Command examples shown in the `--help` text; the same in every language.
 const HELP_EXAMPLES: &[&str] = &[
-    "tui-btc",
-    "tui-btc SOLUSDT --tf 1d --sub cvd",
-    "tui-btc ETH SOL BTC --split mtf --theme tokyo",
+    "chartui",
+    "chartui SOLUSDT --tf 1d --sub cvd",
+    "chartui ETH SOL BTC --split mtf --theme tokyo",
 ];
 
 /// One option of the `--help` text: the flag with its argument, and its description.
@@ -91,10 +91,10 @@ pub fn help_text(lang: Lang) -> String {
         "{}\n\n{}\n    {}\n\n{}\n",
         tr_in(
             lang,
-            "tui-btc — Live Binance USDT-M futures charts in the terminal"
+            "chartui — Live Binance USDT-M futures charts in the terminal"
         ),
         tr_in(lang, "USAGE:"),
-        tr_in(lang, "tui-btc [SYMBOL...] [OPTIONS]"),
+        tr_in(lang, "chartui [SYMBOL...] [OPTIONS]"),
         tr_in(lang, "EXAMPLES:"),
     );
     for example in HELP_EXAMPLES {
@@ -234,7 +234,7 @@ where
             }
             other if other.starts_with('-') => {
                 return Err(fmt(
-                    tr_in(lang, "unknown option: {}\nFor help: tui-btc --help"),
+                    tr_in(lang, "unknown option: {}\nFor help: chartui --help"),
                     &[&other.to_string()],
                 ));
             }

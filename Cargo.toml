@@ -1,12 +1,13 @@
 [package]
-name = "tui-btc"
-version = "0.14.0"
+name = "chartui"
+version = "0.15.0"
 edition = "2024"
 # Rust 2024 edition and let chains are stable from this version on.
 rust-version = "1.88"
 description = "Live Binance USDT-M futures charts, indicators, order book and alerts in the terminal"
 readme = "README.md"
-# license / repository: a personal project that is not published; the licence is the owner's choice.
+repository = "https://github.com/eerkan/chartui"
+# licence: the owner's choice; none is declared yet.
 
 # Lint levels are applied directly by `cargo clippy` (Cargo >= 1.74). The goal is a clean
 # plain `cargo clippy --all-targets -- -D warnings`.
@@ -57,7 +58,7 @@ tungstenite = { version = "0.30.0", default-features = false, features = ["rustl
 # Thanks to this dev-dependency on the package itself, a plain `cargo test` also runs the screen
 # tests; the `dev` feature stays on for test and example targets only and never leaks into a real
 # build.
-tui-btc = { path = ".", features = ["dev"] }
+chartui = { path = ".", features = ["dev"] }
 
 [features]
 # Developer tools: sample data generator and the screenshot example

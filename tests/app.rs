@@ -1,6 +1,6 @@
 //! Integration tests exercising the behavior through the public API of the `app` module.
 
-use tui_btc::app::*;
+use chartui::app::*;
 
 mod common;
 
@@ -368,8 +368,8 @@ fn zigzag() -> Vec<f64> {
 /// Where the EMA crosses lie on a price path: the candle index and whether the fast one went up.
 fn ema_crosses(closes: &[f64], fast: usize, slow: usize) -> Vec<(usize, bool)> {
     let (f, s) = (
-        tui_btc::indicators::ema(closes, fast),
-        tui_btc::indicators::ema(closes, slow),
+        chartui::indicators::ema(closes, fast),
+        chartui::indicators::ema(closes, slow),
     );
     (1..closes.len())
         .filter_map(|i| match (f[i - 1]?, s[i - 1]?, f[i]?, s[i]?) {
@@ -461,7 +461,7 @@ fn ema_cross_alert_reports_only_the_crosses_after_it_was_made() {
 #[test]
 fn supertrend_alert_reports_the_flips_after_it_was_made() {
     let candles = candles_of(&zigzag(), 1.0);
-    let st = tui_btc::indicators::supertrend(&candles, 3, 1.0);
+    let st = chartui::indicators::supertrend(&candles, 3, 1.0);
     let flips: Vec<(usize, bool)> = (1..candles.len())
         .filter_map(|i| {
             let (before, now) = (st[i - 1]?, st[i]?);
@@ -663,8 +663,8 @@ fn app_with_candles(n: usize) -> App {
 /// Series index of the candle in column `q` (distance from the right edge) within a plot area of
 /// `plot_w` columns
 fn candle_at_from_right(app: &App, plot_w: u16, q: u16) -> Option<usize> {
-    let g = tui_btc::chart::geom(
-        ratatui::layout::Rect::new(0, 0, plot_w + tui_btc::chart::AXIS_W, 30),
+    let g = chartui::chart::geom(
+        ratatui::layout::Rect::new(0, 0, plot_w + chartui::chart::AXIS_W, 30),
         app.total(),
         &app.view,
     )?;
@@ -698,7 +698,7 @@ fn zoom_is_a_full_ladder_without_dead_zones() {
         app.view.pitch = pitch;
         app.view.offset = 0;
         let area = ratatui::layout::Rect::new(0, 0, 131, 30);
-        let g = tui_btc::chart::geom(area, app.total(), &app.view).expect("geometry");
+        let g = chartui::chart::geom(area, app.total(), &app.view).expect("geometry");
         assert_eq!(g.pitch, pitch);
         assert_eq!(g.n, candles_that_fit(120, pitch));
         assert_eq!(
@@ -761,9 +761,9 @@ fn with_room_for_the_cloud_ahead_the_live_edge_stays_put() {
     app.view.show_ichimoku = true;
     let plot_w = 120u16;
     app.sync_visible(plot_w);
-    let area = ratatui::layout::Rect::new(0, 0, plot_w + tui_btc::chart::AXIS_W, 30);
+    let area = ratatui::layout::Rect::new(0, 0, plot_w + chartui::chart::AXIS_W, 30);
     let geometry =
-        |app: &App| tui_btc::chart::geom(area, app.total(), &app.view).expect("geometry");
+        |app: &App| chartui::chart::geom(area, app.total(), &app.view).expect("geometry");
     for pitch in MIN_PITCH..=MAX_PITCH {
         app.view.pitch = pitch;
         app.set_offset(0);
@@ -911,7 +911,7 @@ fn visible_count_follows_the_plot_width_and_navigation_uses_it() {
 
     // Go-to-oldest and a half-window step back use this number
     app.to_oldest();
-    let g = tui_btc::chart::geom(
+    let g = chartui::chart::geom(
         ratatui::layout::Rect::new(0, 0, 211, 30),
         app.total(),
         &app.view,
@@ -929,12 +929,12 @@ fn visible_count_follows_the_plot_width_and_navigation_uses_it() {
 // ---- Price scale --------------------------------------------------------------------------------
 
 /// Window geometry of the selected series (price range auto-fit)
-fn geom_with_range(app: &App, plot_w: u16) -> (tui_btc::chart::ChartGeom, (f64, f64)) {
-    let area = ratatui::layout::Rect::new(0, 0, plot_w + tui_btc::chart::AXIS_W, 30);
-    let g = tui_btc::chart::geom(area, app.total(), &app.view).expect("geometry");
-    let auto = tui_btc::chart::price_range(&app.cur().candles, g.start, g.n);
+fn geom_with_range(app: &App, plot_w: u16) -> (chartui::chart::ChartGeom, (f64, f64)) {
+    let area = ratatui::layout::Rect::new(0, 0, plot_w + chartui::chart::AXIS_W, 30);
+    let g = chartui::chart::geom(area, app.total(), &app.view).expect("geometry");
+    let auto = chartui::chart::price_range(&app.cur().candles, g.start, g.n);
     (
-        tui_btc::chart::ChartGeom {
+        chartui::chart::ChartGeom {
             lo: auto.0,
             hi: auto.1,
             ..g
@@ -1013,7 +1013,7 @@ fn price_zoom_stops_before_the_range_collapses() {
             scale <= 256.0 && scale > 200.0,
             "log {log_scale}: scale {scale}"
         );
-        let auto = tui_btc::chart::price_range(&app.cur().candles, g.start, g.n);
+        let auto = chartui::chart::price_range(&app.cur().candles, g.start, g.n);
         let (lo, hi) = app.view.price_window(auto);
         assert!(lo < hi);
     }
@@ -1202,7 +1202,7 @@ fn loaded_range_is_zoomed_to_fit_on_the_next_frame() {
     assert_eq!(app.view.pitch, 9);
     assert_eq!(app.view.visible, 13);
     assert!(!app.view.fit_pending);
-    let g = tui_btc::chart::geom(
+    let g = chartui::chart::geom(
         ratatui::layout::Rect::new(0, 0, 131, 30),
         app.total(),
         &app.view,
@@ -1218,7 +1218,7 @@ fn loaded_range_is_zoomed_to_fit_on_the_next_frame() {
     app.series_mut(app.symbol, app.timeframe).loaded = true;
     app.sync_visible(120);
     assert_eq!(app.view.pitch, MIN_PITCH);
-    let g = tui_btc::chart::geom(
+    let g = chartui::chart::geom(
         ratatui::layout::Rect::new(0, 0, 131, 30),
         app.total(),
         &app.view,
@@ -1244,7 +1244,7 @@ fn invalid_prices_never_reach_a_candle_or_the_ticker() {
     for bad in [0.0, -5.0, f64::NAN, f64::INFINITY] {
         app.push_trade(
             0,
-            tui_btc::binance::Trade {
+            chartui::binance::Trade {
                 id: 999,
                 price: bad,
                 qty: 1.0,
@@ -1270,7 +1270,7 @@ fn invalid_prices_never_reach_a_candle_or_the_ticker() {
     // A valid tick applies like before: it opens a new candle and writes the price
     app.push_trade(
         0,
-        tui_btc::binance::Trade {
+        chartui::binance::Trade {
             id: 1_000,
             price: 121.0,
             qty: 2.0,
@@ -1301,7 +1301,7 @@ fn rest_prices_feed_candles_only_when_the_trade_stream_is_stale() {
     app.ws_online = true;
     app.push_trade(
         0,
-        tui_btc::binance::Trade {
+        chartui::binance::Trade {
             id: 1,
             price: 150.0,
             qty: 1.0,

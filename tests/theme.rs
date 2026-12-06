@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `theme` module.
 
+use chartui::theme::*;
 use ratatui::style::Color;
-use tui_btc::theme::*;
 
 #[test]
 fn palettes_differ_only_in_depth() {

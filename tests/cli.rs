@@ -1,8 +1,8 @@
 //! Integration tests for the `cli` module through its public API.
 
-use tui_btc::app::{App, ChartMode, LayoutMode, SubPane};
-use tui_btc::cli::*;
-use tui_btc::i18n::Lang;
+use chartui::app::{App, ChartMode, LayoutMode, SubPane};
+use chartui::cli::*;
+use chartui::i18n::Lang;
 
 #[test]
 fn percent_flag_enables_the_percent_axis_without_log() {
@@ -34,7 +34,7 @@ fn turkish_option_and_value_spellings_are_rejected() {
     assert!(parse_args(["--lang", "turkce"]).is_err());
     assert_eq!(ChartMode::parse("mum"), None);
     assert_eq!(SubPane::parse("kapali"), None);
-    assert_eq!(tui_btc::theme::ThemeId::parse("koyu"), None);
+    assert_eq!(chartui::theme::ThemeId::parse("koyu"), None);
 }
 
 #[test]

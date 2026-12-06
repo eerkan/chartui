@@ -4,7 +4,7 @@
 > update the table below in the same change; `tests/docs.rs` checks that every file in `docs/`
 > is listed here.
 
-tui-btc is a live Binance USDT-M futures terminal: charts, indicators, order book, alerts, a
+chartui is a live Binance USDT-M futures terminal: charts, indicators, order book, alerts, a
 backtester and paper trading. The interface speaks two languages, **English** (the default) and
 **Turkish**; the code, the comments and every document are written in English.
 

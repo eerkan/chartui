@@ -188,7 +188,7 @@ impl Alert {
     /// # Examples
     ///
     /// ```
-    /// use tui_btc::app::{Alert, AlertKind, AlertOptions};
+    /// use chartui::app::{Alert, AlertKind, AlertOptions};
     /// let (kind, level, options) = Alert::parse("65000 2h repeat").unwrap();
     /// assert_eq!(kind, AlertKind::Price);
     /// assert_eq!(level, 65000.0);

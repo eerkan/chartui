@@ -53,8 +53,8 @@ candle and can look different. `:renko auto` or changing the unit size does not 
 The terminal may not report its colour depth correctly. Force it:
 
 ```sh
-TUI_BTC_COLOR=truecolor tui-btc    # 24-bit colour
-TUI_BTC_COLOR=256 tui-btc          # 256 colours
+CHARTUI_COLOR=truecolor chartui    # 24-bit colour
+CHARTUI_COLOR=256 chartui          # 256 colours
 ```
 
 ## The app starts in a language I did not expect
@@ -69,11 +69,19 @@ Command names, arguments and values are **English in every interface language**,
 interface is Turkish. The full list is in [Commands](COMMANDS.md). Version 0.12.0 removed the
 former Turkish command names; `:lang tr` switches the language of the interface.
 
+## The settings or the live account are missing after the project was renamed
+
+The project was called tui-btc before. On the first start of chartui, `config.toml` and
+`paper.toml` are copied from `~/.config/tui-btc/` into `~/.config/chartui/` when the new folder
+has no such file, and a variable of the old name (such as `TUI_BTC_API_KEY`) is read when the one
+of the new name is not set. When both folders have the file, the one in `~/.config/chartui/` is
+used: copy the old one over it by hand if that is the one you want.
+
 ## A setting is not saved
 
-- `TUI_BTC_NO_CONFIG` is set, or the app was started with `--no-config`: nothing is read or
+- `CHARTUI_NO_CONFIG` is set, or the app was started with `--no-config`: nothing is read or
   saved.
-- `TUI_BTC_CONFIG` points to another file. Check which file is in use.
+- `CHARTUI_CONFIG` points to another file. Check which file is in use.
 - A value given on the command line holds for one session and is written only when something
   else triggers a save.
 
@@ -86,7 +94,7 @@ back and start again.
 ## No notification when an alert triggers
 
 - The terminal bell is the default. A desktop notification exists on macOS only.
-- `TUI_BTC_NO_NOTIFY` turns every notification off.
+- `CHARTUI_NO_NOTIFY` turns every notification off.
 - A Telegram, Discord or Slack message needs the matching environment variables; see
   [Configuration](CONFIGURATION.md#environment-variables).
 - An event alert (`vol>`, `emacross`, `stflip`, `turn`) made after its event has already happened
@@ -142,7 +150,7 @@ Alerts that read candles do not fire during a replay; price alerts do.
 
 ## An exported file is not in Downloads
 
-Every export goes to `~/Downloads`, or to `TUI_BTC_EXPORT_DIR` when it is set. If no CSV file
+Every export goes to `~/Downloads`, or to `CHARTUI_EXPORT_DIR` when it is set. If no CSV file
 is written, the chart had no candles at that moment; `:export html` and `:export png` draw the
 screen anew, never smaller than 80 by 24 cells, and always write a file.
 
@@ -164,7 +172,7 @@ intended; press `1`–`9` or use `:tf` to go back.
 
 ## The live account shows "off"
 
-The account is read-only and optional. It needs `TUI_BTC_API_KEY` and `TUI_BTC_API_SECRET` in
+The account is read-only and optional. It needs `CHARTUI_API_KEY` and `CHARTUI_API_SECRET` in
 the environment of the app, with a key that has **Read** permission only. In the Portfolio window
 (`O`), `y` refreshes it.
 

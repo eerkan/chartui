@@ -2,8 +2,8 @@
 //! module (Renko, Line Break, Kagi, Point & Figure, range bars, volume bars) and the automatic
 //! unit sizes.
 
-use tui_btc::app::{Candle, PriceChart, unit_size, volume_target};
-use tui_btc::indicators::bricks::{
+use chartui::app::{Candle, PriceChart, unit_size, volume_target};
+use chartui::indicators::bricks::{
     ANCHOR_MS, Built, LINE_BREAK_LINES, MAX_UNITS, anchor, build, build_from,
 };
 

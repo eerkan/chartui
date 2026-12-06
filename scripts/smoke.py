@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tui-btc smoke test: runs the real binary in a pseudo terminal (pty), sends key and mouse
+"""chartui smoke test: runs the real binary in a pseudo terminal (pty), sends key and mouse
 events and checks the expected results by rebuilding every frame.
 
-    scripts/smoke.py              # target/release/tui-btc, else target/debug/tui-btc
+    scripts/smoke.py              # target/release/chartui, else target/debug/chartui
     scripts/smoke.py <binary>     # a specific binary
 
 Uses live exchange data (needs the network). Tests terminal input, mouse capture, window
@@ -33,11 +33,23 @@ CSI = re.compile(r"\x1b\[([0-9;?<>=]*)([ -/]*)([@-~])")
 # The smoke test is a black box: when account keys or notification targets are configured the
 # child process must not see them (no signed request, no webhook is sent).
 PRIVATE_ENV = (
+    "CHARTUI_API_KEY",
+    "CHARTUI_API_SECRET",
+    "CHARTUI_WEBHOOK_URL",
+    "CHARTUI_TELEGRAM_TOKEN",
+    "CHARTUI_TELEGRAM_CHAT",
+    # The names of before the project was renamed: the binary reads them too
     "TUI_BTC_API_KEY",
     "TUI_BTC_API_SECRET",
     "TUI_BTC_WEBHOOK_URL",
     "TUI_BTC_TELEGRAM_TOKEN",
     "TUI_BTC_TELEGRAM_CHAT",
+    "TUI_BTC_COLOR",
+    "TUI_BTC_CONFIG",
+    "TUI_BTC_EXPORT_DIR",
+    "TUI_BTC_NO_CONFIG",
+    "TUI_BTC_NO_NOTIFY",
+    "TUI_BTC_PAPER",
 )
 TURKISH_LETTERS = "çğıöşüÇĞİÖŞÜ"
 
@@ -92,10 +104,12 @@ class App:
         if pid == 0:  # child
             os.environ["TERM"] = "xterm-256color"
             os.environ["COLORTERM"] = "truecolor"
-            os.environ["TUI_BTC_NO_CONFIG"] = "1"
-            os.environ["TUI_BTC_NO_NOTIFY"] = "1"
+            # The names of the project and the ones of before it was renamed: a binary of
+            # either name must not read the user's settings or send a notification
             for name in PRIVATE_ENV:
                 os.environ.pop(name, None)
+            os.environ["CHARTUI_NO_CONFIG"] = os.environ["TUI_BTC_NO_CONFIG"] = "1"
+            os.environ["CHARTUI_NO_NOTIFY"] = os.environ["TUI_BTC_NO_NOTIFY"] = "1"
             os.environ.update(env or {})
             try:
                 os.execv(binary, [binary])
@@ -331,18 +345,24 @@ def main():
     signal.alarm(300)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     binary = sys.argv[1] if len(sys.argv) > 1 else next(
-        (p for p in (f"{root}/target/release/tui-btc", f"{root}/target/debug/tui-btc") if os.path.exists(p)),
+        (p for p in (f"{root}/target/release/chartui", f"{root}/target/debug/chartui") if os.path.exists(p)),
         None,
     )
     if not binary:
         sys.exit("binary not found: run `cargo build --release` first")
     # Export files go to a temporary directory, not to the user's Downloads folder
-    export_dir = tempfile.mkdtemp(prefix="tui-btc-smoke-")
+    export_dir = tempfile.mkdtemp(prefix="chartui-smoke-")
     print(f"smoke test: {binary}  ({COLS}x{ROWS} pseudo terminal)")
 
     # The version inside the application must equal the `--version` output
-    pkg_version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.split()[-1]
-    app = App(binary, ROWS, COLS, env={"TUI_BTC_EXPORT_DIR": export_dir})
+    plain_env = {k: v for k, v in os.environ.items() if k not in PRIVATE_ENV}
+    pkg_version = subprocess.run([binary, "--version"], capture_output=True, text=True, env=plain_env).stdout.split()[-1]
+    app = App(
+        binary,
+        ROWS,
+        COLS,
+        env={"CHARTUI_EXPORT_DIR": export_dir, "TUI_BTC_EXPORT_DIR": export_dir},
+    )
     try:
         print("\n[startup]")
         lines = app.wait_for(
@@ -419,7 +439,7 @@ def main():
 
         app.click("help")
         app.expect("the help hint opens the help screen", "Keys & Shortcuts")
-        app.check("version on the help screen", f"tui-btc v{pkg_version}" in app.text())
+        app.check("version on the help screen", f"chartui v{pkg_version}" in app.text())
         app.send("\x1b[<0;10;30M")
         time.sleep(0.2)
         app.send("\x1b[<0;10;30m")

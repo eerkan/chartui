@@ -1,7 +1,7 @@
 //! Integration tests exercising the behavior through the public API of the `paper` module.
 
-use tui_btc::app::Side;
-use tui_btc::paper::*;
+use chartui::app::Side;
+use chartui::paper::*;
 
 #[test]
 fn paper_limit_fills_and_auto_triggers_tp() {
@@ -37,8 +37,8 @@ mod common;
 
 use std::fs;
 
+use chartui::app::Position;
 use common::TempDir;
-use tui_btc::app::Position;
 
 fn position(entry: f64, qty: f64, leverage: f64) -> Position {
     Position {

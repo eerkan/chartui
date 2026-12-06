@@ -24,7 +24,7 @@ pub const ATR_PERIOD: usize = 14;
 /// # Examples
 ///
 /// ```
-/// use tui_btc::indicators::rsi;
+/// use chartui::indicators::rsi;
 /// // Rising only: 100; falling only: 0
 /// assert_eq!(rsi(&[1.0, 2.0, 3.0], 1), vec![None, Some(100.0), Some(100.0)]);
 /// assert_eq!(rsi(&[3.0, 2.0, 1.0], 1), vec![None, Some(0.0), Some(0.0)]);

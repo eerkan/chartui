@@ -123,6 +123,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "chartui"
+version = "0.15.0"
+dependencies = [
+ "anyhow",
+ "chartui",
+ "chrono",
+ "crossterm",
+ "ratatui",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "toml",
+ "tungstenite",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1498,22 +1514,6 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
-
-[[package]]
-name = "tui-btc"
-version = "0.14.0"
-dependencies = [
- "anyhow",
- "chrono",
- "crossterm",
- "ratatui",
- "reqwest",
- "serde",
- "serde_json",
- "toml",
- "tui-btc",
- "tungstenite",
-]
 
 [[package]]
 name = "tungstenite"

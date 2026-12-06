@@ -19,7 +19,7 @@ pub const BB_MULT: f64 = 2.0;
 /// # Examples
 ///
 /// ```
-/// use tui_btc::indicators::sma;
+/// use chartui::indicators::sma;
 /// let s = sma(&[1.0, 2.0, 3.0, 4.0], 2);
 /// assert_eq!(s, vec![None, Some(1.5), Some(2.5), Some(3.5)]);
 /// ```
@@ -48,7 +48,7 @@ pub fn sma(values: &[f64], period: usize) -> Vec<Option<f64>> {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::indicators::ema;
+/// use chartui::indicators::ema;
 /// // k = 2/4 = 0.5; first value (1+2+3)/3 = 2, second (10 - 2) * 0.5 + 2 = 6
 /// let e = ema(&[1.0, 2.0, 3.0, 10.0], 3);
 /// assert_eq!(e, vec![None, None, Some(2.0), Some(6.0)]);
@@ -75,7 +75,7 @@ pub fn ema(values: &[f64], period: usize) -> Vec<Option<f64>> {
 /// # Examples
 ///
 /// ```
-/// use tui_btc::indicators::bollinger;
+/// use chartui::indicators::bollinger;
 /// // Last window [3, 4]: middle 3.5, deviation 0.5; bands are 2 deviations wide
 /// let b = bollinger(&[1.0, 2.0, 3.0, 4.0], 2, 2.0);
 /// assert_eq!(b[3], Some((4.5, 3.5, 2.5)));
@@ -102,8 +102,8 @@ pub fn bollinger(values: &[f64], period: usize, mult: f64) -> Vec<Option<(f64, f
 /// # Examples
 ///
 /// ```
-/// use tui_btc::app::Candle;
-/// use tui_btc::indicators::heikin_ashi;
+/// use chartui::app::Candle;
+/// use chartui::indicators::heikin_ashi;
 /// let c = Candle { open: 10.0, high: 12.0, low: 8.0, close: 14.0, ..Candle::default() };
 /// // Close = (10+12+8+14)/4 = 11; first open = (10+14)/2 = 12
 /// let ha = heikin_ashi(std::slice::from_ref(&c))[0];

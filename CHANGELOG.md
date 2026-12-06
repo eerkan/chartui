@@ -1,9 +1,22 @@
 # Changelog
 
-All notable changes to tui-btc are documented here. The format follows
+All notable changes to chartui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project does not yet promise
 stability, so a new minor version can change behaviour. Entries that break what an earlier
 version did are marked **Breaking**.
+
+## [0.15.0] - 2026-12-06
+
+### Changed
+
+- **Breaking:** the project is called **chartui**; it was called tui-btc before. The command is
+  `chartui`, the settings and the paper journal live in `~/.config/chartui/`, and the environment
+  variables start with `CHARTUI_`.
+- What was set up under the old name keeps working. On the first start `config.toml` and
+  `paper.toml` are copied from `~/.config/tui-btc/` when `~/.config/chartui/` has no such file,
+  and a variable of the old name (such as `TUI_BTC_API_KEY`) is still read when the one of the
+  new name is not set.
+- The exported files and the background threads are named after the new name.
 
 ## [0.14.0] - 2026-12-06
 
@@ -87,7 +100,7 @@ version did are marked **Breaking**.
 - The whole project is English: comments, documentation, README, tests and scripts.
 - A settings file that cannot be parsed is kept as `<name>.broken-<timestamp>` (the suffix used
   to be a Turkish word).
-- The background thread that loads history is named `tui-btc-history`.
+- The background thread that loads history is named after the application.
 
 ### Fixed
 

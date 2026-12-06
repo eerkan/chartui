@@ -80,7 +80,7 @@ impl UnitSetting {
     /// # Examples
     ///
     /// ```
-    /// use tui_btc::app::UnitSetting;
+    /// use chartui::app::UnitSetting;
     /// assert_eq!(UnitSetting::parse("250").unwrap(), Some(UnitSetting::Fixed(250.0)));
     /// assert_eq!(UnitSetting::parse("1.5x").unwrap(), Some(UnitSetting::Multiple(1.5)));
     /// assert_eq!(UnitSetting::parse("auto").unwrap(), Some(UnitSetting::Auto));

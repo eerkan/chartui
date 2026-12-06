@@ -24,21 +24,21 @@ use crossterm::event::{self, Event, KeyEvent, KeyEventKind, MouseEvent, MouseEve
 use crossterm::execute;
 use ratatui::DefaultTerminal;
 
-use tui_btc::app::{AlertNotice, App, Severity, now_ms};
-use tui_btc::chart::ChartGeom;
-use tui_btc::cli::{self, arg_lang};
-use tui_btc::config::Config;
-use tui_btc::export;
-use tui_btc::i18n;
-use tui_btc::i18n::tr_in;
-use tui_btc::input::{self, Effect};
-use tui_btc::notify;
-use tui_btc::paper::PaperAccount;
-use tui_btc::persist;
-use tui_btc::runtime::{self, State};
-use tui_btc::t;
-use tui_btc::theme::Theme;
-use tui_btc::ui::{self, HitAreas};
+use chartui::app::{AlertNotice, App, Severity, now_ms};
+use chartui::chart::ChartGeom;
+use chartui::cli::{self, arg_lang};
+use chartui::config::Config;
+use chartui::export;
+use chartui::i18n;
+use chartui::i18n::tr_in;
+use chartui::input::{self, Effect};
+use chartui::notify;
+use chartui::paper::PaperAccount;
+use chartui::persist;
+use chartui::runtime::{self, State};
+use chartui::t;
+use chartui::theme::Theme;
+use chartui::ui::{self, HitAreas};
 
 const IDLE_POLL: Duration = Duration::from_millis(90);
 const MIN_FRAME: Duration = Duration::from_millis(33);
@@ -68,7 +68,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if opts.show_version {
-        println!("tui-btc {}", tui_btc::VERSION);
+        println!("chartui {}", chartui::VERSION);
         return Ok(());
     }
 
@@ -117,7 +117,7 @@ fn main() -> Result<()> {
 
     let truecolor = Theme::detect_truecolor();
     let mut terminal = ratatui::try_init().context(
-        t!("Could not start terminal: tui-btc must run directly in a terminal window (output must not be redirected)."),
+        t!("Could not start terminal: chartui must run directly in a terminal window (output must not be redirected)."),
     )?;
     chain_panic_hook();
 
@@ -172,7 +172,7 @@ fn set_mouse_capture(on: bool) {
 }
 
 fn dispatch_alert(n: &AlertNotice) {
-    if persist::env_flag("TUI_BTC_NO_NOTIFY") {
+    if persist::env_flag("CHARTUI_NO_NOTIFY") {
         return;
     }
     let mut out = io::stdout();
@@ -185,18 +185,18 @@ fn dispatch_alert(n: &AlertNotice) {
         let safe = body.replace('\\', "").replace('"', "'");
         let script = format!(
             "display notification \"{safe}\" with title \"{}\"",
-            t!("tui-btc Alert")
+            t!("chartui Alert")
         );
         let _ = std::thread::Builder::new()
-            .name("tui-btc-notify".to_string())
+            .name("chartui-notify".to_string())
             .spawn(move || {
                 let _ = Command::new("osascript").arg("-e").arg(script).status();
             });
     }
 
     // Also send it to the phone: Discord/Slack webhook or Telegram (if configured)
-    let body = t!("tui-btc Alert · {} {}", n.label, n.summary);
-    notify::send_remote(notify::remote_targets(&body, |k| std::env::var(k).ok()));
+    let body = t!("chartui Alert · {} {}", n.label, n.summary);
+    notify::send_remote(notify::remote_targets(&body, |k| persist::var(k).ok()));
 }
 
 /// What a screen export writes.

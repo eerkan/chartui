@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use tui_btc::app::Candle;
+use chartui::app::Candle;
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -24,7 +24,7 @@ impl TempDir {
     pub fn new(tag: &str) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path =
-            std::env::temp_dir().join(format!("tui-btc-test-{tag}-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("chartui-test-{tag}-{}-{id}", std::process::id()));
         let _ = fs::create_dir_all(&path);
         Self { path }
     }

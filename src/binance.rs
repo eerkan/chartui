@@ -134,10 +134,10 @@ fn spot_base_url() -> String {
 /// Read-only account keys (when both are non-empty). Read only from environment variables.
 #[must_use]
 pub fn api_keys() -> Option<(String, String)> {
-    let key = std::env::var("TUI_BTC_API_KEY")
+    let key = crate::persist::var("CHARTUI_API_KEY")
         .ok()
         .filter(|k| !k.trim().is_empty())?;
-    let secret = std::env::var("TUI_BTC_API_SECRET")
+    let secret = crate::persist::var("CHARTUI_API_SECRET")
         .ok()
         .filter(|s| !s.trim().is_empty())?;
     Some((key.trim().to_string(), secret.trim().to_string()))
@@ -165,7 +165,7 @@ const K256: [u32; 64] = [
 /// # Examples
 ///
 /// ```
-/// let d = tui_btc::binance::sha256(b"abc");
+/// let d = chartui::binance::sha256(b"abc");
 /// assert!(d.starts_with(&[0xba, 0x78, 0x16, 0xbf]));
 /// assert!(d.ends_with(&[0xff, 0x61, 0xf2, 0x00, 0x15, 0xad]));
 /// ```
@@ -414,7 +414,7 @@ impl Client {
     pub fn new() -> Result<Self> {
         let http = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
-            .user_agent(format!("tui-btc/{}", crate::VERSION))
+            .user_agent(format!("chartui/{}", crate::VERSION))
             .build()
             .context(t!("could not build HTTP client"))?;
         Ok(Self { http })
@@ -818,7 +818,8 @@ impl Client {
 
     /// Read-only account snapshot: wallet balance, unrealized `PnL` and open futures positions.
     /// Calls only signed GET endpoints; never sends orders. The keys are read only from the
-    /// `TUI_BTC_API_KEY` / `TUI_BTC_API_SECRET` environment variables and are not stored.
+    /// `CHARTUI_API_KEY` / `CHARTUI_API_SECRET` environment variables (or their names of before
+    /// the project was renamed) and are not stored.
     ///
     /// # Errors
     ///

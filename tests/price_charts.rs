@@ -3,11 +3,11 @@
 //! shown units, the window counted in units, zooming without merging, keeping the place when the
 //! chart type or the unit size changes, the unit sizes chosen by the user, and the anchor.
 
-use tui_btc::app::*;
-use tui_btc::config::Config;
-use tui_btc::indicators::bricks::{anchor, build, build_from};
-use tui_btc::input::{Effect, execute_command};
-use tui_btc::strategy::{StrategyId, run_backtest};
+use chartui::app::*;
+use chartui::config::Config;
+use chartui::indicators::bricks::{anchor, build, build_from};
+use chartui::input::{Effect, execute_command};
+use chartui::strategy::{StrategyId, run_backtest};
 
 mod common;
 
@@ -151,8 +151,8 @@ fn the_window_counts_units_on_a_price_based_chart() {
     assert_eq!(app.view.offset, units.saturating_sub(visible));
     let mut view = app.view.clone();
     view.offset = app.shown().offset();
-    let g = tui_btc::chart::geom(
-        ratatui::layout::Rect::new(0, 0, PLOT_W + tui_btc::chart::AXIS_W, 30),
+    let g = chartui::chart::geom(
+        ratatui::layout::Rect::new(0, 0, PLOT_W + chartui::chart::AXIS_W, 30),
         units,
         &view,
     )
@@ -189,8 +189,8 @@ fn zooming_keeps_the_unit_under_the_cursor_in_place() {
         let shown = app.shown();
         let mut view = app.view.clone();
         view.offset = shown.offset();
-        let g = tui_btc::chart::geom(
-            ratatui::layout::Rect::new(0, 0, PLOT_W + tui_btc::chart::AXIS_W, 30),
+        let g = chartui::chart::geom(
+            ratatui::layout::Rect::new(0, 0, PLOT_W + chartui::chart::AXIS_W, 30),
             shown.candles().len(),
             &view,
         )?;
@@ -327,7 +327,7 @@ fn a_price_based_chart_without_units_is_empty_and_stays_so() {
 fn the_size_of_a_unit_and_the_atr_are_read_from_the_raw_candles() {
     let mut app = app_with_sawtooth(0);
     let raw = app.cur().candles.clone();
-    let expected_atr = tui_btc::indicators::atr(&raw, app.indicators.atr_period)
+    let expected_atr = chartui::indicators::atr(&raw, app.indicators.atr_period)
         .last()
         .copied()
         .flatten();
@@ -924,7 +924,7 @@ fn a_backtest_runs_over_the_units_of_a_price_based_chart() {
     );
 
     // The costs and the sides of the app are the ones used
-    app.backtest.direction = tui_btc::strategy::Direction::Long;
+    app.backtest.direction = chartui::strategy::Direction::Long;
     let long_only = app.backtest_strategy(StrategyId::Supertrend);
     assert!(long_only.trades.iter().all(|t| t.long));
     assert_eq!(app.sweep_strategy(StrategyId::Supertrend).len(), 7);

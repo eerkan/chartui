@@ -175,17 +175,17 @@ catalog! {
     ("invalid chart mode: {}", "geçersiz grafik modu: {}"),
     ("invalid sub-pane: {}", "geçersiz alt bölme: {}"),
     (
-        "unknown option: {}\nFor help: tui-btc --help",
-        "bilinmeyen seçenek: {}\nYardım için: tui-btc --help",
+        "unknown option: {}\nFor help: chartui --help",
+        "bilinmeyen seçenek: {}\nYardım için: chartui --help",
     ),
     ("invalid language: {}", "geçersiz dil: {}"),
     ("timeframe (1w..1s)", "periyot (1w..1s)"),
     ("1, 2, 4 or mtf", "1, 2, 4 ya da mtf"),
     ("name", "ad"),
     ("en or tr", "en ya da tr"),
-    ("tui-btc — Live Binance USDT-M futures charts in the terminal", "tui-btc — Terminalde canlı Binance USDT-M futures grafikleri"),
+    ("chartui — Live Binance USDT-M futures charts in the terminal", "chartui — Terminalde canlı Binance USDT-M futures grafikleri"),
     ("USAGE:", "KULLANIM:"),
-    ("tui-btc [SYMBOL...] [OPTIONS]", "tui-btc [SEMBOL...] [SEÇENEKLER]"),
+    ("chartui [SYMBOL...] [OPTIONS]", "chartui [SEMBOL...] [SEÇENEKLER]"),
     ("EXAMPLES:", "ÖRNEKLER:"),
     ("OPTIONS:", "SEÇENEKLER:"),
     ("Starting timeframe (1w, 1d, 4h, 1h, 30m, 15m, 5m, 1m, 1s)", "Başlangıç periyodu (1w, 1d, 4h, 1h, 30m, 15m, 5m, 1m, 1s)"),
@@ -365,8 +365,8 @@ catalog! {
     ("Refreshing scanner…", "Tarayıcı yenileniyor…"),
     ("Refreshing live account…", "Gerçek hesap yenileniyor…"),
     (
-        "Live account needs TUI_BTC_API_KEY and TUI_BTC_API_SECRET",
-        "Gerçek hesap için TUI_BTC_API_KEY ve TUI_BTC_API_SECRET tanımlı olmalı",
+        "Live account needs CHARTUI_API_KEY and CHARTUI_API_SECRET",
+        "Gerçek hesap için CHARTUI_API_KEY ve CHARTUI_API_SECRET tanımlı olmalı",
     ),
     ("Backtest signals hidden", "Grafik backtest sinyalleri kapatıldı"),
     ("Refreshing radar…", "Radar yenileniyor…"),
@@ -374,13 +374,13 @@ catalog! {
 
     // main.rs (binary)
     ("Error: {}", "Hata: {}"),
-    ("tui-btc Alert · {} {}", "tui-btc Alarm · {} {}"),
+    ("chartui Alert · {} {}", "chartui Alarm · {} {}"),
     ("Export failed: {}", "Dışa aktarılamadı: {}"),
     (
-        "Could not start terminal: tui-btc must run directly in a terminal window (output must not be redirected).",
-        "Terminal başlatılamadı: tui-btc doğrudan bir terminal penceresinde çalıştırılmalı (çıktı yönlendirilmemeli).",
+        "Could not start terminal: chartui must run directly in a terminal window (output must not be redirected).",
+        "Terminal başlatılamadı: chartui doğrudan bir terminal penceresinde çalıştırılmalı (çıktı yönlendirilmemeli).",
     ),
-    ("tui-btc Alert", "tui-btc Alarm"),
+    ("chartui Alert", "chartui Alarm"),
 
     // paper.rs
     ("Insufficient paper balance (needed: ${:.2})", "Yetersiz sanal bakiye (gereken: ${:.2})"),
@@ -602,7 +602,7 @@ catalog! {
     ),
 
     // ui/help.rs
-    ("Keys & Shortcuts · tui-btc v{}", "Tuşlar ve Kısayollar · tui-btc v{}"),
+    ("Keys & Shortcuts · chartui v{}", "Tuşlar ve Kısayollar · chartui v{}"),
     ("Navigation, Scanning & Workspaces", "Gezinme, Tarama & Masalar"),
     ("Switch symbol", "Sembol değiştir"),
     ("Search-add · Remove · Market Scanner", "Ara-ekle · Çıkar · Piyasa Tarayıcı"),

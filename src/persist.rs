@@ -1,36 +1,115 @@
-//! Safe reading and writing of user files (`~/.config/tui-btc/*.toml`): atomic saving, backing up
+//! Safe reading and writing of user files (`~/.config/chartui/*.toml`): atomic saving, backing up
 //! broken files, and environment variable helpers.
+//!
+//! The project was called tui-btc before. What was set up under that name keeps working: every
+//! environment variable of the project is read through [`var`] or [`var_os`], which fall back to
+//! the variable of the former name, and a user file of the former folder is copied into the new
+//! one the first time it is asked for ([`user_file`]).
 
 use crate::t;
+use std::env::VarError;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+/// The folder of the user files inside the configuration directory
+const SETTINGS_DIR: &str = "chartui";
+
+/// The name the project had before it was called chartui
+const FORMER_NAME: &str = "tui-btc";
+
+/// The environment variables of the project and, for each, the one of its former name that
+/// stands in for it: the former one is read when the variable itself is not set, so that a key,
+/// a path or a switch set up under the old name keeps working.
+const FORMER_ENV: [(&str, &str); 11] = [
+    ("CHARTUI_API_KEY", "TUI_BTC_API_KEY"),
+    ("CHARTUI_API_SECRET", "TUI_BTC_API_SECRET"),
+    ("CHARTUI_COLOR", "TUI_BTC_COLOR"),
+    ("CHARTUI_CONFIG", "TUI_BTC_CONFIG"),
+    ("CHARTUI_EXPORT_DIR", "TUI_BTC_EXPORT_DIR"),
+    ("CHARTUI_NO_CONFIG", "TUI_BTC_NO_CONFIG"),
+    ("CHARTUI_NO_NOTIFY", "TUI_BTC_NO_NOTIFY"),
+    ("CHARTUI_PAPER", "TUI_BTC_PAPER"),
+    ("CHARTUI_TELEGRAM_CHAT", "TUI_BTC_TELEGRAM_CHAT"),
+    ("CHARTUI_TELEGRAM_TOKEN", "TUI_BTC_TELEGRAM_TOKEN"),
+    ("CHARTUI_WEBHOOK_URL", "TUI_BTC_WEBHOOK_URL"),
+];
+
+/// The environment variable of the former name of the project that stands in for `key`; `None`
+/// when there is none.
+#[must_use]
+pub fn former_env(key: &str) -> Option<&'static str> {
+    FORMER_ENV
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, former)| *former)
+}
+
+/// The value of the environment variable `key`, or the one of its former name when the variable
+/// is not set.
+///
+/// # Errors
+///
+/// When neither variable is set, or when the value of the one that is set is not Unicode.
+pub fn var(key: &str) -> Result<String, VarError> {
+    match std::env::var(key) {
+        Err(err @ VarError::NotPresent) => former_env(key).map_or(Err(err), std::env::var),
+        other => other,
+    }
+}
+
+/// The value of the environment variable `key` as the system wrote it (a path need not be
+/// Unicode), or the one of its former name when the variable is not set.
+pub fn var_os(key: &str) -> Option<OsString> {
+    std::env::var_os(key).or_else(|| former_env(key).and_then(std::env::var_os))
+}
+
 /// Returns the path from the environment variable or the default in the user's configuration
 /// directory: if `env_key` holds a non-empty value, that path; otherwise
-/// `~/.config/tui-btc/<file_name>`. `None` if `HOME` is missing.
+/// `~/.config/chartui/<file_name>`. `None` if `HOME` is missing.
 #[must_use]
 pub fn user_path(env_key: &str, file_name: &str) -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os(env_key)
+    if let Some(p) = var_os(env_key)
         && !p.to_string_lossy().trim().is_empty()
     {
         return Some(PathBuf::from(p));
     }
     let home = std::env::var_os("HOME")?;
-    Some(
-        PathBuf::from(home)
-            .join(".config")
-            .join("tui-btc")
-            .join(file_name),
-    )
+    Some(user_file(Path::new(&home), file_name))
+}
+
+/// The place of the user file `file_name` under `home`: `<home>/.config/chartui/<file_name>`.
+/// While that file does not exist, one written under the former name of the project
+/// (`<home>/.config/tui-btc/<file_name>`) is copied there, once; should the copy fail, the file
+/// of the old place is used, so that the settings are not lost either way. The old file stays.
+#[must_use]
+pub fn user_file(home: &Path, file_name: &str) -> PathBuf {
+    let config = home.join(".config");
+    let new = config.join(SETTINGS_DIR).join(file_name);
+    if new.exists() {
+        return new;
+    }
+    let former = config.join(FORMER_NAME).join(file_name);
+    if !former.exists() {
+        return new;
+    }
+    let copied = (|| -> io::Result<()> {
+        if let Some(dir) = new.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        // Through another name: a copy that was interrupted never passes for the file
+        let tmp = new.with_extension("copying");
+        fs::copy(&former, &tmp)?;
+        fs::rename(&tmp, &new)
+    })();
+    if copied.is_ok() { new } else { former }
 }
 
 /// `true` if the `key` environment variable is positive (`1`, `true`, `yes`; case-insensitive).
 #[must_use]
 pub fn env_flag(key: &str) -> bool {
-    std::env::var(key)
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    var(key).is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
 /// Writes the content to a temporary file first, flushes it to disk, then moves it over the target.

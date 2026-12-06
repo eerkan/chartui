@@ -1,7 +1,7 @@
 //! Color palettes and theme selection.
 //!
 //! Six built-in themes (Binance Dark, Catppuccin, Tokyo Night, Amber, Monochrome, Light); each has
-//! a truecolor and a 256-color variant. The color depth can be forced with `TUI_BTC_COLOR`
+//! a truecolor and a 256-color variant. The color depth can be forced with `CHARTUI_COLOR`
 //! (`truecolor` / `256`).
 
 use std::str::FromStr;
@@ -195,9 +195,9 @@ impl Theme {
         Self::binance_tc()
     }
 
-    /// Detects the terminal's color depth (`TUI_BTC_COLOR` takes precedence).
+    /// Detects the terminal's color depth (`CHARTUI_COLOR` takes precedence).
     pub fn detect_truecolor() -> bool {
-        match std::env::var("TUI_BTC_COLOR").ok().as_deref() {
+        match crate::persist::var("CHARTUI_COLOR").ok().as_deref() {
             Some("truecolor" | "24bit" | "rgb") => true,
             Some("256" | "indexed") => false,
             _ => supports_truecolor(),

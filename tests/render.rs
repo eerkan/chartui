@@ -9,13 +9,13 @@ mod render_states;
 
 use render_states::*;
 
-use ratatui::buffer::Buffer;
-use tui_btc::app::{
+use chartui::app::{
     AlertKind, LayoutMode, Modal, Position as TradePos, ScannerRow, ScannerTab, Side, SymbolInfo,
     fmt_pct, fmt_pct_dec, fmt_price, fmt_vol, now_ms,
 };
-use tui_btc::theme::{ALL_THEMES, Theme};
-use tui_btc::ui::{Hit, Toggle};
+use chartui::theme::{ALL_THEMES, Theme};
+use chartui::ui::{Hit, Toggle};
+use ratatui::buffer::Buffer;
 
 #[test]
 fn never_panics_and_keeps_click_targets_on_screen() {
@@ -293,7 +293,7 @@ fn v6_modals_render_on_indexed_palette_too() {
 #[test]
 fn version_is_visible_in_help_and_status_row() {
     let th = Theme::truecolor();
-    let ver = format!("v{}", tui_btc::VERSION);
+    let ver = format!("v{}", chartui::VERSION);
 
     // In the help screen title, at every size
     let (buf, _) = render(&build(State::Help), &th, 120, 40);
@@ -349,7 +349,7 @@ fn alert_window_explains_the_conditions_and_their_options() {
             "BTCUSDT",
             kind,
             target,
-            tui_btc::app::AlertOptions {
+            chartui::app::AlertOptions {
                 repeat: true,
                 lifetime_ms: None,
             }
@@ -875,7 +875,7 @@ fn merged_zoom_out_labels_the_time_axis_and_badges_the_legend() {
 /// What the price area of a drawn chart holds: filled bodies (bricks, columns) and Kagi steps.
 fn price_area_glyphs(
     buf: &ratatui::buffer::Buffer,
-    g: tui_btc::chart::ChartGeom,
+    g: chartui::chart::ChartGeom,
 ) -> (usize, usize, usize) {
     let (mut bodies, mut steps, mut verticals) = (0, 0, 0);
     for y in g.plot.y..g.plot.y + g.price_h {
@@ -894,26 +894,26 @@ fn price_area_glyphs(
 #[test]
 fn price_based_charts_badge_the_legend_and_draw_their_units() {
     for (state, mode, badge) in [
-        (State::Renko, tui_btc::app::ChartMode::Renko, " [Renko "),
+        (State::Renko, chartui::app::ChartMode::Renko, " [Renko "),
         (
             State::LineBreak,
-            tui_btc::app::ChartMode::LineBreak,
+            chartui::app::ChartMode::LineBreak,
             " [LB]",
         ),
-        (State::Kagi, tui_btc::app::ChartMode::Kagi, " [Kagi "),
+        (State::Kagi, chartui::app::ChartMode::Kagi, " [Kagi "),
         (
             State::PointFigure,
-            tui_btc::app::ChartMode::PointFigure,
+            chartui::app::ChartMode::PointFigure,
             " [P&F ",
         ),
         (
             State::RangeBars,
-            tui_btc::app::ChartMode::RangeBars,
+            chartui::app::ChartMode::RangeBars,
             " [Range ",
         ),
         (
             State::VolumeBars,
-            tui_btc::app::ChartMode::VolumeBars,
+            chartui::app::ChartMode::VolumeBars,
             " [Volume ",
         ),
     ] {
@@ -934,8 +934,8 @@ fn price_based_charts_badge_the_legend_and_draw_their_units() {
         if let Some(size) = app.unit_size() {
             // One decimal place as the sample symbol has, or the volume notation
             let text = match size {
-                tui_btc::app::UnitSize::Price(v) => tui_btc::app::fmt_price(v, 1),
-                tui_btc::app::UnitSize::Volume(v) => tui_btc::app::fmt_vol(v),
+                chartui::app::UnitSize::Price(v) => chartui::app::fmt_price(v, 1),
+                chartui::app::UnitSize::Volume(v) => chartui::app::fmt_vol(v),
             };
             sized.push_str(&text);
         }
@@ -967,12 +967,12 @@ fn price_based_charts_badge_the_legend_and_draw_their_units() {
         let (bodies, steps, verticals) = price_area_glyphs(&buf, g);
         let letters = letters_in_plot(&buf, g);
         match mode {
-            tui_btc::app::ChartMode::Kagi => {
+            chartui::app::ChartMode::Kagi => {
                 assert!(steps > 0 && verticals > 0, "{state:?}: Kagi lines");
                 assert_eq!(bodies, 0, "{state:?}: a Kagi chart has no bodies");
             }
             // A Point & Figure column is a stack of X or O letters
-            tui_btc::app::ChartMode::PointFigure => {
+            chartui::app::ChartMode::PointFigure => {
                 assert!(
                     letters.0 > 0 && letters.1 > 0,
                     "{state:?}: columns of X and O: {letters:?}"
@@ -990,7 +990,7 @@ fn price_based_charts_badge_the_legend_and_draw_their_units() {
 }
 
 /// Letters of a Point & Figure chart in the price area: `(X, O)`.
-fn letters_in_plot(buf: &Buffer, g: tui_btc::chart::ChartGeom) -> (usize, usize) {
+fn letters_in_plot(buf: &Buffer, g: chartui::chart::ChartGeom) -> (usize, usize) {
     let (mut x, mut o) = (0, 0);
     for y in g.plot.y..g.plot.y + g.price_h {
         for px in g.plot.x..g.right() {
@@ -1060,12 +1060,12 @@ fn a_price_based_chart_without_a_single_unit_says_so() {
     // size it waits for, instead of the spinner of a series that is still loading.
     // `(chart, unit, what is waited for)`: a size in prices, a volume target or nothing
     for (mode, noun, waits_for) in [
-        (tui_btc::app::ChartMode::Renko, "brick", "size"),
-        (tui_btc::app::ChartMode::LineBreak, "column", ""),
-        (tui_btc::app::ChartMode::Kagi, "line", "size"),
-        (tui_btc::app::ChartMode::PointFigure, "column", "size"),
-        (tui_btc::app::ChartMode::RangeBars, "bar", "size"),
-        (tui_btc::app::ChartMode::VolumeBars, "bar", "target"),
+        (chartui::app::ChartMode::Renko, "brick", "size"),
+        (chartui::app::ChartMode::LineBreak, "column", ""),
+        (chartui::app::ChartMode::Kagi, "line", "size"),
+        (chartui::app::ChartMode::PointFigure, "column", "size"),
+        (chartui::app::ChartMode::RangeBars, "bar", "size"),
+        (chartui::app::ChartMode::VolumeBars, "bar", "target"),
     ] {
         let mut app = build(State::NoUnits);
         app.set_chart_mode(mode);
@@ -1073,8 +1073,8 @@ fn a_price_based_chart_without_a_single_unit_says_so() {
         let mut expected = format!("No {noun} formed yet");
         if let Some(size) = app.unit_size() {
             let value = match size {
-                tui_btc::app::UnitSize::Price(v) => tui_btc::app::fmt_price(v, 1),
-                tui_btc::app::UnitSize::Volume(v) => tui_btc::app::fmt_vol(v),
+                chartui::app::UnitSize::Price(v) => chartui::app::fmt_price(v, 1),
+                chartui::app::UnitSize::Volume(v) => chartui::app::fmt_vol(v),
             };
             assert_ne!(waits_for, "", "{mode:?} has no size");
             let _ = write!(expected, " · {waits_for} {value}");
