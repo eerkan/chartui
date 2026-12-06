@@ -15,7 +15,6 @@
 
 use std::io::{self, Write};
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -190,7 +189,10 @@ fn dispatch_alert(n: &AlertNotice) {
         let _ = std::thread::Builder::new()
             .name("chartui-notify".to_string())
             .spawn(move || {
-                let _ = Command::new("osascript").arg("-e").arg(script).status();
+                let _ = std::process::Command::new("osascript")
+                    .arg("-e")
+                    .arg(script)
+                    .status();
             });
     }
 
