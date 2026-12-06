@@ -7,6 +7,11 @@ version did are marked **Breaking**.
 
 ## [0.15.0] - 2026-12-06
 
+### Added
+
+- A Homebrew formula, `Formula/chartui.rb`, that installs the release on macOS and Linux. The
+  project is published at https://github.com/eerkan/chartui.
+
 ### Changed
 
 - **Breaking:** the project is called **chartui**; it was called tui-btc before. The command is

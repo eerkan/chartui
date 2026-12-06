@@ -128,6 +128,7 @@ change:
 | A source file (added, removed, renamed, moved) | The module map in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#module-map); the catalog's group comment when it holds `t!` texts |
 | A test file | The table in [docs/TESTING.md](docs/TESTING.md#integration-test-files) |
 | A script or an example | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#developer-tools) |
+| The Homebrew formula, or a release it should install | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula); `url`, `version` and `sha256` change together |
 | Threads, the event loop, the data flow, a constant | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | A document | The index in [docs/README.md](docs/README.md) |
 | The version | `Cargo.toml` and [CHANGELOG.md](CHANGELOG.md) together |

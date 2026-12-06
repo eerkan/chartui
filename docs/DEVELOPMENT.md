@@ -72,6 +72,40 @@ scripts/html2png.sh /tmp/screen.html /tmp/screen.png
 cargo run --example probe -- 30
 ```
 
+## Homebrew formula
+
+`Formula/chartui.rb` installs chartui on macOS and Linux with [Homebrew](https://brew.sh). It
+downloads the archive of one commit of the repository, checks its checksum and builds the binary
+with `cargo`; the `rust` formula is a build dependency. Homebrew loads a formula only by its name
+from a tap, never from a path or a URL, so users get it through a tap: a GitHub repository named
+`homebrew-chartui` under the project's account that holds this file under `Formula/`. A tap that
+is not Homebrew's own is loaded only after the user has trusted it:
+
+```sh
+brew trust eerkan/chartui
+brew tap eerkan/chartui
+brew install chartui
+```
+
+To try a changed file before it is published, put it into a local tap of the same name and
+remove that tap again afterwards:
+
+```sh
+brew tap-new eerkan/chartui
+cp Formula/chartui.rb "$(brew --repository eerkan/chartui)/Formula/"
+brew trust eerkan/chartui
+brew install --build-from-source eerkan/chartui/chartui
+brew test eerkan/chartui/chartui
+brew audit --strict eerkan/chartui/chartui
+brew uninstall chartui && brew untap eerkan/chartui && brew untrust eerkan/chartui
+```
+
+`brew tap-new` also writes the GitHub workflows that test a tap and publish its bottles; keep
+them when that directory becomes the tap repository. After a release, `url`, `version` and
+`sha256` of the formula change together: the checksum is that of the archive the URL points to
+(`shasum -a 256` of the downloaded file). `brew style` checks the file as it is in the
+repository; `brew audit` and `brew test` read a formula from a tap.
+
 ## Running the app by hand without touching your settings
 
 While developing you start the binary often. Keep it away from the real settings:

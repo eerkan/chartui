@@ -302,6 +302,9 @@ cargo test                                           # unit, integration, screen
 cargo install --path . --locked --force              # installs `chartui`
 ```
 
+A Homebrew formula is in `Formula/chartui.rb`; how users install it and how to update it is in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula).
+
 The code is written in English, like everything else in the repository, in the Rust 2024 edition
 with a strict lint set: no `unsafe`, no panics outside tests, every public item documented. The
 interface texts go through one translation table. How to build, how to test and where things are
