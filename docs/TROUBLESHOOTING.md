@@ -5,7 +5,7 @@
 > [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
 
 What to check, from the most common case down. The design limits that are not defects are
-listed under "Known limitations" in the [README](../README.md#known-limitations).
+listed under "Known limitations" in the [README](../README.md#-known-limitations).
 
 ## The screen shows "Terminal too small"
 

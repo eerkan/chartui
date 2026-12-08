@@ -1,35 +1,55 @@
 # chartui
 
+![chartui: a terminal user interface for trading](assets/logo.webp)
+
+[![Rust](https://img.shields.io/badge/Rust-2024-DEA584?logo=rust&logoColor=white)](Cargo.toml)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](https://github.com/eerkan/chartui)
+[![Homebrew](https://img.shields.io/badge/Homebrew-eerkan%2Fchartui-FBB040?logo=homebrew&logoColor=white)](docs/DEVELOPMENT.md#homebrew-formula)
+[![Languages](https://img.shields.io/badge/languages-English%20%7C%20Turkish-blue)](docs/I18N.md)
+
+[🚀 Quick start](#-quick-start) · [✨ Features](#-features) · [⌨️ Shortcuts](#-shortcuts) · [🔑 Environment variables](#-environment-variables) · [⚠️ Known limitations](#-known-limitations) · [📚 Documentation](#-documentation) · [🛠️ Development](#-development)
+
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 A live **Binance USDT-M Futures** quant analysis, backtesting and trade simulation suite for the
-terminal: multiple charts, MTF 2×2, market scanner & heatmap, an instant backtester with 5
-strategies (comparison matrix with Sharpe), multi-exchange (Binance/Bybit/OKX) funding arbitrage,
-`$10,000` Paper Trading with a trade journal, institutional flow & derivatives intelligence (Top
-Trader / Taker ratio, OI and funding history, depth chart, anomaly radar), Ichimoku, market
-structure (BOS/CHoCH), sessions, liquidation clusters, technical indicators (Supertrend, ATR,
-Divergence, VPVR, CVD, StochRSI, Fibonacci, RSI, MACD, Bollinger, VWAP), drawing tools,
-Telegram/Discord alerts and a command palette. No API key is needed; whoever wants to can connect
-a real account **read-only**.
+terminal. No API key is needed; whoever wants to can connect a real account **read-only**.
+
+- 📈 **Charts** — candles, Heikin-Ashi, line, Renko, Line Break, Kagi, Point & Figure, range and
+  volume bars; nine timeframes from `1w` to `1s`, endless history, a natural zoom, date ranges and
+  a bar replay.
+- 🧭 **Market intelligence** — live symbol search, market scanner and heatmap; funding, open
+  interest, top trader and taker ratios, liquidation prints; funding arbitrage across Binance, Bybit
+  and OKX.
+- 🧪 **Testing a strategy** — a backtester with five strategies, a comparison matrix with Sharpe and
+  a parameter sweep; `$10,000` paper trading with a trade journal; a position and R:R calculator.
+- 🔔 **Alerts** — price, RSI, a sudden move, a volume spike, an EMA cross, a Supertrend flip;
+  terminal bell, macOS notification, Telegram, Discord or Slack.
+- 🎨 **Your setup** — six themes, four workspaces, several layouts, an English or Turkish interface
+  and a command palette.
+
+> [!WARNING]
+> Not investment advice.
+
+## 🚀 Quick start
 
 ```sh
 brew install eerkan/chartui/chartui               # with Homebrew, on macOS and Linux
-chartui                                         # opens with the saved settings
-chartui SOLUSDT --tf 1d --sub cvd               # daily chart + CVD
-chartui BTC --split mtf --theme tokyo           # the same coin as a 4h/1h/15m/1m MTF 2x2 view
-chartui ETH -t 4h --log                         # -t = --tf; the --tf=4h form works too
-chartui SOL --percent                           # price axis in percent of the window start
-chartui --lang tr                                # Turkish interface (English is the default)
-cargo run --release                             # from source
+chartui                                           # opens with the saved settings
+chartui SOLUSDT --tf 1d --sub cvd                 # daily chart + CVD
+chartui BTC --split mtf --theme tokyo             # the same coin as a 4h/1h/15m/1m MTF 2x2 view
+chartui ETH -t 4h --log                           # -t = --tf; the --tf=4h form works too
+chartui SOL --percent                             # price axis in percent of the window start
+chartui --lang tr                                 # Turkish interface (English is the default)
+cargo run --release                               # from a clone of the repository
 ```
 
-## Features
+Some streams do not arrive in every region; the app fills what is missing from REST. What to check
+when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-- **Institutional Flow & Derivatives Intelligence:** **Top Trader Long/Short** and the **Taker
-  Buy/Sell ratio** in the chart header; **StochRSI** and **OI history** in the sub-pane (`i`);
-  **Order Book Depth Chart** (`E` — 500 levels, 10 bp band imbalance, `◆` wall markers); **Funding
-  History & Market Breadth** (`N` — the last 30 periods, annual cost of the long side); an
-  **Anomaly Radar** based on price speed (`R`).
+## ✨ Features
+
+### 📈 Charts
+
 - **Advanced Chart:** **Ichimoku** cloud shifted 26 periods ahead + Tenkan/Kijun (`C`; at the
   live end the chart keeps room on the right for the cloud that lies ahead, never more than a
   quarter of the plot), automatic **market structure** —
@@ -37,27 +57,20 @@ cargo run --release                             # from source
   session high/low levels (`Z`, 4h and below), each on its own clock with its daylight saving, and
   further sessions defined in the settings file, **estimated liquidation clusters** by price
   (`n` — 10x / 25x / 50x / 100x).
-- **Live symbol search (`/`) · Market Scanner (`S`) · Heatmap (`H`):** live search over 522+ USDT-M
-  perpetual contracts, add/remove (`x`), **Gainers / Losers / Volume / Funding** scans and a
-  colour-density **Heatmap** of the 20 highest-volume coins.
-- **Quant Analysis & Signal Engine:** **Supertrend + ATR(14)** (`U`), **RSI / CVD Divergence**
-  marks (`M`), **Pearson correlation matrix** (`K`) and the **5-Strategy Instant Backtester** (`B` —
-  EMA Cross, RSI Reversal, Bollinger Reversal, MACD Cross, Supertrend; net return, win rate,
-  profit factor, max DD, **Sharpe**, the balance curve and, optionally, `▲`/`▼` signal arrows on
-  the chart). `m` puts the five strategies side by side: the best net return is marked with `★`,
-  `Enter` opens its details; `s` sweeps the classic parameter sets of the selected strategy. A
-  backtest runs over the series as shown (the merged candles, or the bricks, lines, columns or
-  bars of a price-based chart) without the candle still forming. `f` and `x` set the fee and the
-  slippage per side, `d` the sides (`long + short`, `long only`, `short only`); they are saved.
-- **Paper Trading & Trade Journal (`J`):** a `$10,000` virtual balance, market/limit long & short
-  orders, automatic `TP`/`SL`/`LIQ` triggers on live prices, net PnL after entry and exit fees (a
-  loss is capped at the margin), a journal of closed trades, win rate and the equity curve
-  (`~/.config/chartui/paper.toml`). Open positions appear on the chart as `PENT`/`PTP`/`PSL`
-  lines; `s` fills **3×ATR take-profit / 1.5×ATR stop-loss** with one key, `e` exports the journal
-  as CSV (`~/Downloads`).
-- **Multi-Exchange & Funding Arbitrage (`X`):** live perpetual futures prices of Binance, **Bybit**
-  and **OKX**, the difference in basis points (`bp`), 8-hour funding, annualised `APR %` and the
-  best arbitrage pair.
+- **Chart & Drawings:** Candles / **Heikin-Ashi** / **Line-Area** / **Renko** / **Line Break** /
+  **Kagi** / **Point & Figure** / **Range bars** / **Volume bars** (`c`), **logarithmic** scale (`L`),
+  **measuring ruler** (`m` or `Shift+drag`), **Volume Profile (VPVR + POC)** (`V`), **automatic
+  Fibonacci** (`F`), persistent **Support/Resistance (`D`)** and **Trend Line (`T`)**.
+- **Logarithmic and Percent Axis:** `L` turns on the logarithmic scale, `%` makes the price axis
+  show percentages; both can be on at once (the axis corner then reads `LOG %`). On the percent
+  axis the open of the first visible candle counts as 0%: the grid and the crosshair labels show
+  the change from the window start (`+0.17%`), while the last price, alert and position labels stay
+  in price. The number of decimals adapts to the range (1–4). The measuring ruler (`m`) already
+  prints the percentage next to the price difference. The choice is saved to the settings and to
+  the workspace presets (it starts with `--log`, `--percent`; the commands are `:log` and
+  `:percent`).
+- **Indicators:** `SMA` (`a`), `EMA` (`e`), `Bollinger` (`b`), session `VWAP` (`u`), `Supertrend`
+  (`U`), volume (`v`) and the **RSI / MACD / CVD / StochRSI / OI** sub-pane (`i`).
 - **9 Timeframes (`1`–`9`) & Endless History Scrolling:** `1w`, `1d`, `4h`, `1h`, `30m`, `15m`,
   `5m`, `1m`, `1s`; older candles load automatically as you scroll left (up to `3,000` candles).
   The weekly candle countdown counts days too (`2d 02:00`); day-and-longer steps on the time axis
@@ -91,32 +104,52 @@ cargo run --release                             # from source
   candle. `←` / `→` step one candle, `Space` plays and pauses (`{` / `}` set the speed), `Esc`
   or `G` returns to live data. Paper trading and tracked positions are closed during a replay
   (they trade at the live price); the alerts that read candles wait, price alerts keep watching.
-- **Saved Workspaces (`F1`–`F4`) & Indicator Settings (`I`):** one key switches to the **Scalping
-  (`F1`)**, **Swing (`F2`)**, **MTF 2×2 (`F3`)** or **Quant (`F4`)** workspace; `:ws save 2` saves
-  the current view (timeframe, layout, indicators, volume, log scale, book grouping, theme) to
-  that workspace, `:ws reset 2` brings the built-in workspace back; the in-app modal edits the
-  SMA/EMA/BB/RSI/Supertrend periods live.
-- **Multiple Layouts (`w`):** `1x1` (single), `1x2` (side by side), `2x2` (4 coins) and **`MTF`**
-  (the selected coin's `4h / 1h / 15m / 1m` timeframes at once).
-- **Chart & Drawings:** Candles / **Heikin-Ashi** / **Line-Area** / **Renko** / **Line Break** /
-  **Kagi** / **Point & Figure** / **Range bars** / **Volume bars** (`c`), **logarithmic** scale (`L`),
-  **measuring ruler** (`m` or `Shift+drag`), **Volume Profile (VPVR + POC)** (`V`), **automatic
-  Fibonacci** (`F`), persistent **Support/Resistance (`D`)** and **Trend Line (`T`)**.
-- **Logarithmic and Percent Axis:** `L` turns on the logarithmic scale, `%` makes the price axis
-  show percentages; both can be on at once (the axis corner then reads `LOG %`). On the percent
-  axis the open of the first visible candle counts as 0%: the grid and the crosshair labels show
-  the change from the window start (`+0.17%`), while the last price, alert and position labels stay
-  in price. The number of decimals adapts to the range (1–4). The measuring ruler (`m`) already
-  prints the percentage next to the price difference. The choice is saved to the settings and to
-  the workspace presets (it starts with `--log`, `--percent`; the commands are `:log` and
-  `:percent`).
-- **Indicators:** `SMA` (`a`), `EMA` (`e`), `Bollinger` (`b`), session `VWAP` (`u`), `Supertrend`
-  (`U`), volume (`v`) and the **RSI / MACD / CVD / StochRSI / OI** sub-pane (`i`).
+
+### 🧭 Market intelligence
+
+- **Institutional Flow & Derivatives Intelligence:** **Top Trader Long/Short** and the **Taker
+  Buy/Sell ratio** in the chart header; **StochRSI** and **OI history** in the sub-pane (`i`);
+  **Order Book Depth Chart** (`E` — 500 levels, 10 bp band imbalance, `◆` wall markers); **Funding
+  History & Market Breadth** (`N` — the last 30 periods, annual cost of the long side); an
+  **Anomaly Radar** based on price speed (`R`).
+- **Live symbol search (`/`) · Market Scanner (`S`) · Heatmap (`H`):** live search over 522+ USDT-M
+  perpetual contracts, add/remove (`x`), **Gainers / Losers / Volume / Funding** scans and a
+  colour-density **Heatmap** of the 20 highest-volume coins.
 - **Futures & Order Book:** **Open Interest (OI)**, **Global Long/Short Ratio**, **Spot–Futures
   Basis**, the funding countdown; in the side panel **price grouping** (`,` / `.`, `×1..×500`),
   the **buy/sell pressure bar**, **wall highlighting (`◆`)**, whale trades (`■`) and `@forceOrder`
   liquidation tracking; with `n` on, every print is marked on the chart at its price: a red `▼`
   for a long position, a green `▲` for a short one, the amount next to a large one.
+- **Multi-Exchange & Funding Arbitrage (`X`):** live perpetual futures prices of Binance, **Bybit**
+  and **OKX**, the difference in basis points (`bp`), 8-hour funding, annualised `APR %` and the
+  best arbitrage pair.
+
+### 🧪 Trading
+
+- **Quant Analysis & Signal Engine:** **Supertrend + ATR(14)** (`U`), **RSI / CVD Divergence**
+  marks (`M`), **Pearson correlation matrix** (`K`) and the **5-Strategy Instant Backtester** (`B` —
+  EMA Cross, RSI Reversal, Bollinger Reversal, MACD Cross, Supertrend; net return, win rate,
+  profit factor, max DD, **Sharpe**, the balance curve and, optionally, `▲`/`▼` signal arrows on
+  the chart). `m` puts the five strategies side by side: the best net return is marked with `★`,
+  `Enter` opens its details; `s` sweeps the classic parameter sets of the selected strategy. A
+  backtest runs over the series as shown (the merged candles, or the bricks, lines, columns or
+  bars of a price-based chart) without the candle still forming. `f` and `x` set the fee and the
+  slippage per side, `d` the sides (`long + short`, `long only`, `short only`); they are saved.
+- **Paper Trading & Trade Journal (`J`):** a `$10,000` virtual balance, market/limit long & short
+  orders, automatic `TP`/`SL`/`LIQ` triggers on live prices, net PnL after entry and exit fees (a
+  loss is capped at the margin), a journal of closed trades, win rate and the equity curve
+  (`~/.config/chartui/paper.toml`). Open positions appear on the chart as `PENT`/`PTP`/`PSL`
+  lines; `s` fills **3×ATR take-profit / 1.5×ATR stop-loss** with one key, `e` exports the journal
+  as CSV (`~/Downloads`).
+- **Position / R:R Calculator (`P`) & Portfolio Summary (`O`):** `ENT`/`TP`/`SL`/`LIQ` lines,
+  live PnL / ROE %, the **R:R ratio**, the **suggested quantity (`a`)** for a risk (`$`) budget,
+  an **automatic 1.5× ATR stop-loss suggestion (`s`)**, a summary of all positions (the list
+  scrolls and shows `selected/total`; long pair names are shortened with `…`, the symbol column
+  narrows on small terminals) and, when a key is set, the **live account** summary (wallet,
+  unrealised PnL, open positions; `y` refreshes).
+
+### 🎛️ Alerts, commands and your setup
+
 - **Alerts (`A`):** price (`62000`), RSI (`rsi>70`, `rsi<30`), 1-minute sudden move (`1.5%`,
   also written `%1.5`), volume spike (`vol>3`), EMA cross (`emacross`), Supertrend flip
   (`stflip`) and the turn of a price-based chart (`turn`). Every alert takes `repeat` and a
@@ -125,12 +158,6 @@ cargo run --release                             # from source
   price has not arrived yet takes its direction from the first price. When the list does not fit
   on screen the selection stays visible. When one triggers: terminal bell + macOS desktop
   notification and, when configured, a **Telegram / Discord / Slack** message.
-- **Position / R:R Calculator (`P`) & Portfolio Summary (`O`):** `ENT`/`TP`/`SL`/`LIQ` lines,
-  live PnL / ROE %, the **R:R ratio**, the **suggested quantity (`a`)** for a risk (`$`) budget,
-  an **automatic 1.5× ATR stop-loss suggestion (`s`)**, a summary of all positions (the list
-  scrolls and shows `selected/total`; long pair names are shortened with `…`, the symbol column
-  narrows on small terminals) and, when a key is set, the **live account** summary (wallet,
-  unrealised PnL, open positions; `y` refreshes).
 - **Command Palette (`:`) & Export (`Ctrl+S`):** command names and values are English in every
   interface language: `:add`, `:rm` (`:remove`), `:tf` (`:timeframe`), `:theme`, `:layout`
   (`:split`), `:mode`, `:renko`, `:kagi`, `:rbars`, `:pf` (`:pnf`), `:vbar`, `:sub`, `:alert`,
@@ -143,6 +170,13 @@ cargo run --release                             # from source
   `:export csv`, `:export html`, `:export png`, `:version`, `:help`, `:q` (`:quit`, `:exit`).
   Values follow the
   same rule (`:mode candles`, `:sub off`). The complete reference is in [docs/COMMANDS.md](docs/COMMANDS.md).
+- **Saved Workspaces (`F1`–`F4`) & Indicator Settings (`I`):** one key switches to the **Scalping
+  (`F1`)**, **Swing (`F2`)**, **MTF 2×2 (`F3`)** or **Quant (`F4`)** workspace; `:ws save 2` saves
+  the current view (timeframe, layout, indicators, volume, log scale, book grouping, theme) to
+  that workspace, `:ws reset 2` brings the built-in workspace back; the in-app modal edits the
+  SMA/EMA/BB/RSI/Supertrend periods live.
+- **Multiple Layouts (`w`):** `1x1` (single), `1x2` (side by side), `2x2` (4 coins) and **`MTF`**
+  (the selected coin's `4h / 1h / 15m / 1m` timeframes at once).
 - **6 Themes (`t`) & Persistent Settings:** Binance Dark, Catppuccin, Tokyo Night, Bloomberg Amber,
   Monochrome, Light — all saved to `~/.config/chartui/config.toml`, together with the alerts, the
   tracked positions, the unit sizes and anchors, the backtest costs and any extra sessions; every
@@ -154,7 +188,7 @@ cargo run --release                             # from source
   language: `13 Oct` and `2d 05:00` in English, `13.10` and `2g 05:00` in Turkish; clock labels
   (`14:30`) and numbers (`61,166.8`) are the same in both.
 
-## Shortcuts
+## ⌨️ Shortcuts
 
 | Key | Action |
 | --- | --- |
@@ -180,14 +214,7 @@ cargo run --release                             # from source
 | `:` · `Ctrl+S` | Command palette (`:lang tr` switches the language) · export candles to CSV (`~/Downloads`); `:export html` and `:export png` save the screen |
 | `f` · `r` · `?` · `q` | Mouse cursor · refresh · help · quit |
 
-The version appears in three places inside the app: the status row at the bottom (`Binance USDT-M
-· vX.Y.Z`), the title of the help screen and the `:version` command. The value is taken from
-`Cargo.toml` at compile time.
-
-While events (keys, mouse) are pending the screen is redrawn at most ~30 times a second, ~11
-times when idle. With the mouse cursor on, the screen keeps flowing during mouse movement.
-
-## Environment variables
+## 🔑 Environment variables
 
 | Variable | Meaning |
 | --- | --- |
@@ -201,21 +228,19 @@ times when idle. With the mouse cursor on, the screen keeps flowing during mouse
 | `CHARTUI_EXPORT_DIR` | CSV export directory (default `~/Downloads`) |
 | `BINANCE_FAPI_BASE` / `BINANCE_SPOT_BASE` / `BINANCE_FAPI_WS` | Custom API/WS endpoints |
 
-When no notification target is configured the app only connects to Binance; webhooks/Telegram come
-into play only when the related variables are set, and the alert text contains nothing beyond the
-symbol and the condition summary.
+- **Notifications and network:** When no notification target is configured the app only connects to
+  Binance; webhooks/Telegram come into play only when the related variables are set, and the alert
+  text contains nothing beyond the symbol and the condition summary.
+- **Former name:** The project was called tui-btc before: a variable of that name (such as
+  `TUI_BTC_API_KEY`) is still read when the one of the new name is not set, and the settings are
+  copied from `~/.config/tui-btc/` at the first start.
+- **Settings files:** The settings and paper files are saved by writing a temporary file first and
+  renaming it, so a half-written file never appears. A `config.toml` or `paper.toml` that cannot be
+  read is moved to `<name>.broken-<timestamp>` in the same directory, the app opens with the
+  defaults and says so with an error toast on screen. When the file is broken but could not be
+  backed up (the directory is not writable), nothing is written to that file in this session.
 
-The project was called tui-btc before: a variable of that name (such as `TUI_BTC_API_KEY`) is
-still read when the one of the new name is not set, and the settings are copied from
-`~/.config/tui-btc/` at the first start.
-
-The settings and paper files are saved by writing a temporary file first and renaming it, so a
-half-written file never appears. A `config.toml` or `paper.toml` that cannot be read is moved to
-`<name>.broken-<timestamp>` in the same directory, the app opens with the defaults and says so
-with an error toast on screen. When the file is broken but could not be backed up (the directory is
-not writable), nothing is written to that file in this session.
-
-### Live account (read-only)
+### 🔒 Live account (read-only)
 
 ```sh
 export CHARTUI_API_KEY=...        # a key with read permission only
@@ -230,7 +255,7 @@ chartui                           # O → "Live account (read-only)"
   once every 15 s while it is open.
 - On Binance, use a key with **"Read" permission and no trading permission**.
 
-## Known limitations
+## ⚠️ Known limitations
 
 - **Liquidation clusters** are an estimate: the swing highs/lows of the recent past are marked
   with a volume weight and a maintenance margin of 0.5% is assumed; it is not real liquidation
@@ -274,7 +299,7 @@ chartui                           # O → "Live account (read-only)"
   until that series fetches again. Trading jargon such as `Win Rate`, `Profit Factor` and `Sharpe`
   stays English in both languages, and command names are never translated.
 
-## Documentation
+## 📚 Documentation
 
 | Document | Content |
 | --- | --- |
@@ -292,7 +317,7 @@ For contributing, security and the history of the project: [CONTRIBUTING.md](CON
 and [AGENTS.md](AGENTS.md), the rules for AI coding agents and the list that keeps this
 documentation in step with the code.
 
-## Development
+## 🛠️ Development
 
 ```sh
 git clone https://github.com/eerkan/chartui.git      # the repository
@@ -312,4 +337,11 @@ interface texts go through one translation table. How to build, how to test and 
 are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md)
 and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Not investment advice.
+### ⚙️ Under the hood
+
+The version appears in three places inside the app: the status row at the bottom (`Binance USDT-M
+· vX.Y.Z`), the title of the help screen and the `:version` command. The value is taken from
+`Cargo.toml` at compile time.
+
+While events (keys, mouse) are pending the screen is redrawn at most ~30 times a second, ~11
+times when idle. With the mouse cursor on, the screen keeps flowing during mouse movement.

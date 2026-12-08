@@ -72,6 +72,10 @@ scripts/html2png.sh /tmp/screen.html /tmp/screen.png
 cargo run --example probe -- 30
 ```
 
+The README shows images from `assets/`. Keep images out of `docs/` and `.github/`, where the
+language test reads every file as text, and reduce a large picture before it is committed, for
+example with `cwebp -q 80 -m 6 -resize 1600 0 picture -o assets/name.webp`.
+
 ## Homebrew formula
 
 `Formula/chartui.rb` installs chartui on macOS and Linux with [Homebrew](https://brew.sh). It

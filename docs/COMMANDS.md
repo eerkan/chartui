@@ -5,7 +5,7 @@
 > [AGENTS.md, "Keeping the documentation current"](../AGENTS.md#keeping-the-documentation-current).
 
 The complete reference of the command palette. The keyboard shortcuts of the main view are in
-the [README](../README.md#shortcuts).
+the [README](../README.md#-shortcuts).
 
 ## How the palette works
 
