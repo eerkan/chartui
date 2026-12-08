@@ -76,6 +76,10 @@ The README shows images from `assets/`. Keep images out of `docs/` and `.github/
 language test reads every file as text, and reduce a large picture before it is committed, for
 example with `cwebp -q 80 -m 6 -resize 1600 0 picture -o assets/name.webp`.
 
+An emoji at the start of a heading changes the anchor of that heading to `#-name`. An emoji that
+carries a variation selector leaves that selector in the anchor as well, so the headings use emoji
+without one; `tests/docs.rs` compares every link with the anchor GitHub really builds.
+
 ## Homebrew formula
 
 `Formula/chartui.rb` installs chartui on macOS and Linux with [Homebrew](https://brew.sh). It

@@ -7,7 +7,7 @@
 [![Homebrew](https://img.shields.io/badge/Homebrew-eerkan%2Fchartui-FBB040?logo=homebrew&logoColor=white)](docs/DEVELOPMENT.md#homebrew-formula)
 [![Languages](https://img.shields.io/badge/languages-English%20%7C%20Turkish-blue)](docs/I18N.md)
 
-[🚀 Quick start](#-quick-start) · [✨ Features](#-features) · [⌨️ Shortcuts](#-shortcuts) · [🔑 Environment variables](#-environment-variables) · [⚠️ Known limitations](#-known-limitations) · [📚 Documentation](#-documentation) · [🛠️ Development](#-development)
+[🚀 Quick start](#-quick-start) · [✨ Features](#-features) · [📋 Shortcuts](#-shortcuts) · [🔑 Environment variables](#-environment-variables) · [🚧 Known limitations](#-known-limitations) · [📚 Documentation](#-documentation) · [🧰 Development](#-development)
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
@@ -148,7 +148,7 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   narrows on small terminals) and, when a key is set, the **live account** summary (wallet,
   unrealised PnL, open positions; `y` refreshes).
 
-### 🎛️ Alerts, commands and your setup
+### 🎨 Alerts, commands and your setup
 
 - **Alerts (`A`):** price (`62000`), RSI (`rsi>70`, `rsi<30`), 1-minute sudden move (`1.5%`,
   also written `%1.5`), volume spike (`vol>3`), EMA cross (`emacross`), Supertrend flip
@@ -188,7 +188,7 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   language: `13 Oct` and `2d 05:00` in English, `13.10` and `2g 05:00` in Turkish; clock labels
   (`14:30`) and numbers (`61,166.8`) are the same in both.
 
-## ⌨️ Shortcuts
+## 📋 Shortcuts
 
 | Key | Action |
 | --- | --- |
@@ -255,7 +255,7 @@ chartui                           # O → "Live account (read-only)"
   once every 15 s while it is open.
 - On Binance, use a key with **"Read" permission and no trading permission**.
 
-## ⚠️ Known limitations
+## 🚧 Known limitations
 
 - **Liquidation clusters** are an estimate: the swing highs/lows of the recent past are marked
   with a volume weight and a maintenance margin of 0.5% is assumed; it is not real liquidation
@@ -317,7 +317,7 @@ For contributing, security and the history of the project: [CONTRIBUTING.md](CON
 and [AGENTS.md](AGENTS.md), the rules for AI coding agents and the list that keeps this
 documentation in step with the code.
 
-## 🛠️ Development
+## 🧰 Development
 
 ```sh
 git clone https://github.com/eerkan/chartui.git      # the repository
@@ -337,7 +337,7 @@ interface texts go through one translation table. How to build, how to test and 
 are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md)
 and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-### ⚙️ Under the hood
+### 🔬 Under the hood
 
 The version appears in three places inside the app: the status row at the bottom (`Binance USDT-M
 · vX.Y.Z`), the title of the help screen and the `:version` command. The value is taken from

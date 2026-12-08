@@ -356,16 +356,46 @@ fn link_targets(text: &str) -> Vec<&str> {
     targets
 }
 
-/// The anchor GitHub gives a heading: lower case, spaces become dashes, everything that is
-/// not a letter, a digit or a dash is dropped.
+/// The anchor GitHub gives a heading: lower case, spaces become dashes, everything that is not a
+/// letter, a digit or a dash is dropped. The emoji variation selector is kept, because GitHub
+/// keeps it: a heading that starts with an emoji which has one gets an anchor that starts with
+/// that selector, so an emoji without one is the better choice.
 fn anchor(heading: &str) -> String {
     heading
         .trim()
         .to_lowercase()
         .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '\u{FE0F}')
         .collect::<String>()
         .replace(' ', "-")
+}
+
+/// The text of a link fragment, with its percent escapes turned back into characters.
+fn decoded(fragment: &str) -> String {
+    if !fragment.contains('%') {
+        return fragment.to_string();
+    }
+    let raw = fragment.as_bytes();
+    let (mut bytes, mut at) = (Vec::new(), 0);
+    while at < raw.len() {
+        let escape = if raw[at] == b'%' {
+            raw.get(at + 1..at + 3).and_then(|digits| {
+                std::str::from_utf8(digits)
+                    .ok()
+                    .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+            })
+        } else {
+            None
+        };
+        if let Some(byte) = escape {
+            bytes.push(byte);
+            at += 3;
+        } else {
+            bytes.push(raw[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// The anchors of every heading of a Markdown text.
@@ -423,7 +453,7 @@ fn every_relative_link_and_anchor_resolves() {
                     ));
                     continue;
                 };
-                if !anchors(target_text).contains(fragment) {
+                if !anchors(target_text).contains(&decoded(fragment)) {
                     broken.push(format!("{name}: {target} has no such anchor"));
                 }
             }
