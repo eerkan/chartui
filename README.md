@@ -47,10 +47,16 @@ chartui ETH -t 4h --log                           # -t = --tf; the --tf=4h form 
 chartui SOL --percent                             # price axis in percent of the window start
 chartui --lang tr                                 # Turkish interface (English is the default)
 cargo run --release                               # from a clone of the repository
+docker build -t chartui .                         # the same clone, as a container image
+docker run -it --rm chartui                       # opens the image in the terminal
 ```
 
 Some streams do not arrive in every region; the app fills what is missing from REST. What to check
 when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+The image holds nothing but the application. The settings, the paper journal and the exports stay
+inside the container unless a folder of the host is mounted over them, and the clock is UTC
+without `TZ`; the commands are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#docker-image).
 
 ## ✨ Features
 
@@ -393,7 +399,7 @@ chartui                           # O → "Live account (read-only)"
 | [docs/COMMANDS.md](docs/COMMANDS.md) | The complete command palette. |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | What to check when something does not work. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The two crates, every source file, threads, event loop, data flow. |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Building, the checks, developer tools, code conventions. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Building, the checks, developer tools, the Homebrew formula and the Docker image, code conventions. |
 | [docs/TESTING.md](docs/TESTING.md) | The test layers, how to write a test, the live smoke test. |
 | [docs/I18N.md](docs/I18N.md) | How the English/Turkish interface works and how to add a text. |
 
@@ -414,7 +420,9 @@ cargo install --path . --locked --force              # installs `chartui`
 ```
 
 A Homebrew formula is in `Formula/chartui.rb`; how users install it and how to update it is in
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula).
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula). The `Dockerfile` at the root builds
+the application as a container image; [how it is built and run](docs/DEVELOPMENT.md#docker-image)
+is described on the same page.
 
 The code is written in English, like everything else in the repository, in the Rust 2024 edition
 with a strict lint set: no `unsafe`, no panics outside tests, every public item documented. The

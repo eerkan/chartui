@@ -21,7 +21,7 @@ backtester and paper trading. The interface speaks two languages, **English** (t
 
 | Document | Content |
 | --- | --- |
-| [Development](DEVELOPMENT.md) | Building, the checks, developer tools, the workflow for a change, code conventions. |
+| [Development](DEVELOPMENT.md) | Building, the checks, developer tools, the Homebrew formula, the Docker image, the workflow for a change, code conventions. |
 | [Architecture](ARCHITECTURE.md) | The two crates, the module map (every source file), threads, event loop, data flow, constants, invariants. |
 | [Testing](TESTING.md) | The test layers, the rules for writing a test, the live smoke test, the visual review. |
 | [Interface language](I18N.md) | The translation model and how to add or change a text. |

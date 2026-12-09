@@ -1,0 +1,8 @@
+# The image is built from the manifest, the lock file, the sources and the examples the manifest
+# names. Everything else stays out of the build: `target/`, the git history, the local archive
+# and the pictures of the README.
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!examples/

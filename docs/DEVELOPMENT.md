@@ -143,6 +143,78 @@ brew uninstall chartui && brew untap eerkan/chartui && brew untrust eerkan/chart
 formula from a tap. The tap repository was created with `brew tap-new`; its `brew test-bot`
 workflow runs on every push and checks the syntax and the style of the tap.
 
+## Docker image
+
+The `Dockerfile` at the root builds the application as a container image: one static binary on an
+empty image. [Docker](https://docs.docker.com/get-docker/) is all that is needed on the machine,
+neither a Rust toolchain nor Homebrew.
+
+```sh
+docker build -t chartui .
+docker run -it --rm chartui
+```
+
+What follows the name of the image goes to the application (`docker run -it --rm chartui BTC
+--tf 1d`). How the image comes about:
+
+- The first stage builds in the Alpine image of Rust, whose target links statically, so the binary
+  needs no library at run time. TLS is rustls with its root certificates built in and the fonts
+  of the PNG export are part of the binary, so the image holds nothing that goes out of date
+  except the application. The time zone rules are the only files copied next to it: `TZ` selects
+  a zone and the clock is UTC without it.
+- The second stage starts from `scratch`: no shell and no package manager, so `docker exec` has
+  nothing to run there. `-it` hands over the terminal, the mouse and the window size; everything
+  else is the application as it is anywhere else. The empty image has no user database, so the
+  runtime sets no `HOME`; the image sets it to `/root`, through which the application finds its
+  settings and the folder of its exports.
+- `.dockerignore` keeps everything out of the build but what it needs: the manifest, the lock
+  file, `src/` and `examples/`. The examples are needed because the manifest names the `snapshot`
+  example and cargo looks for its file when it reads the manifest. Nothing of `target/` is sent,
+  so the build context is about as large as the sources.
+- The downloaded crates and the build output live in cache mounts of BuildKit, and each platform
+  has a build output of its own: a build without changes finishes in seconds, and a changed source
+  file compiles the package alone. The cache belongs to the builder and is shared by every build
+  on the machine; `docker builder prune` removes it.
+- `docker build --platform linux/amd64 .` builds for that architecture on a machine of another
+  one. The build then runs emulated and takes longer; the image holds the same files.
+
+A container started with `--rm` is deleted when the application exits, and with it everything
+written inside. What should stay is mounted from the host:
+
+```sh
+mkdir -p ~/.config/chartui ~/Downloads/chartui
+docker run -it --rm \
+  -v ~/.config/chartui:/root/.config/chartui \
+  -e CHARTUI_EXPORT_DIR=/data -v ~/Downloads/chartui:/data \
+  -e TZ=Europe/Istanbul \
+  chartui
+```
+
+- `-v ~/.config/chartui:/root/.config/chartui` keeps the settings and the paper journal in the
+  folder the application uses on a Linux machine.
+- `-e CHARTUI_EXPORT_DIR=/data -v ~/Downloads/chartui:/data` sends every export to
+  `~/Downloads/chartui`. Without it an export is written to `/root/Downloads` inside the
+  container and deleted with it.
+- `-e TZ=Europe/Istanbul` sets the clock of the application; without it the container runs in
+  UTC.
+- Every other environment variable, those of [the README](../README.md#-environment-variables),
+  is passed the same way. The two of the read-only account are secrets: keep them in a file
+  outside the repository and hand it over with `--env-file <file>`, not on the command line,
+  where they would stay in the history of the shell.
+
+The application runs as `root` in the container, so on Linux the files it writes into a mounted
+folder belong to `root`. To run it as your own user, give it that user and a `HOME` of its own;
+the exports then go to `/home/chartui/Downloads` inside the container, so
+`CHARTUI_EXPORT_DIR` is passed as above:
+
+```sh
+docker run -it --rm --user "$(id -u):$(id -g)" -e HOME=/home/chartui \
+  -v ~/.config/chartui:/home/chartui/.config/chartui chartui
+```
+
+The code of the macOS notification is built for macOS only. An alert in a container rings the
+bell of the terminal and sends its remote notifications; nothing appears on a desktop.
+
 ## Running the app by hand without touching your settings
 
 While developing you start the binary often. Keep it away from the real settings:

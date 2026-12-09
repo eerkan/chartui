@@ -26,6 +26,8 @@ const ROOT_FILES: &[&str] = &[
     "CHANGELOG.md",
     "CODE_OF_CONDUCT.md",
     ".gitignore",
+    "Dockerfile",
+    ".dockerignore",
 ];
 
 /// Directories of the repository that a path in a document may start with.

@@ -180,3 +180,11 @@ the environment of the app, with a key that has **Read** permission only. In the
 
 A text that was stored while data was loading (an error kept with a series) stays in the
 language it was written in until that series fetches again. Press `r`.
+
+## In a container the settings are gone, the clock shows UTC or an export is missing
+
+A container started with `--rm` is deleted when the application exits, with the settings, the
+paper journal and the exported files written inside it. Mount a folder over the settings
+(`-v ~/.config/chartui:/root/.config/chartui`), pass `CHARTUI_EXPORT_DIR` with a mounted folder
+behind it, and `TZ` for the clock. The commands are in
+[docs/DEVELOPMENT.md](DEVELOPMENT.md#docker-image).

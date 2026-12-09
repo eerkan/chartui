@@ -14,6 +14,8 @@ version did are marked **Breaking**.
   bottle on Apple Silicon and Linux. The project is published at https://github.com/eerkan/chartui.
 - Screenshots of the app in the README, on BTC/USDT: the timeframes, the charts, the windows and
   the six themes. `scripts/screens.sh` draws them again from live data.
+- A `Dockerfile` that builds the app as a container image, one static binary on an empty image:
+  `docker build -t chartui .`, then `docker run -it --rm chartui`.
 
 ### Changed
 
