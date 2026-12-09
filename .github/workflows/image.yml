@@ -1,7 +1,9 @@
 # The container image of the Dockerfile, built for both architectures on a runner of their own
 # and published as one image to GitHub Packages: the version of Cargo.toml, `latest` and the
-# commit. Each build pushes its image by its digest and the last job joins the two under the
-# tags, so that nothing is built under emulation. docs/DEVELOPMENT.md, "Docker image", says how.
+# commit. Each build pushes its image by its digest and the second job joins the two under the
+# tags, so that nothing is built under emulation. The last job copies the image to Docker Hub
+# when the repository carries the name of the account and a token of it. docs/DEVELOPMENT.md,
+# "Docker image", says how.
 name: Container image
 
 on:
@@ -127,5 +129,55 @@ jobs:
             echo
             echo '```'
             docker buildx imagetools inspect "$shown"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  docker-hub:
+    name: Copy the image to Docker Hub
+    needs: publish
+    # Skipped until the repository carries the name of the Docker Hub account, a variable; the
+    # access token of that account is the secret DOCKERHUB_TOKEN
+    if: vars.DOCKERHUB_USERNAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUB_IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME }}/chartui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # The image is copied tag by tag; nothing is built a second time
+      - name: Copy the image under the same tags
+        env:
+          REF: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MANIFEST: ${{ github.workspace }}/Cargo.toml
+        run: |
+          set -euo pipefail
+          version=$(awk '/^\[package\]/ {in_package = 1; next} /^\[/ {in_package = 0} in_package && /^version *= *"/ {gsub(/"/, "", $3); print $3; exit}' "$MANIFEST")
+          [ -n "$version" ] || { echo "no version found in $MANIFEST" >&2; exit 1; }
+
+          tags=("sha-${SHA:0:7}")
+          if [ "$REF" = main ]; then tags+=("$version" latest); fi
+
+          {
+            echo "Copied to \`$HUB_IMAGE\`:"
+            for tag in "${tags[@]}"; do
+              docker buildx imagetools create -t "$HUB_IMAGE:$tag" "$IMAGE:$tag"
+              echo "- \`$HUB_IMAGE:$tag\`"
+            done
+            echo
+            echo '```'
+            docker buildx imagetools inspect "$HUB_IMAGE:${tags[${#tags[@]}-1]}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -16,7 +16,9 @@ version did are marked **Breaking**.
   the six themes. `scripts/screens.sh` draws them again from live data.
 - A `Dockerfile` that builds the app as a container image, one static binary on an empty image:
   `docker build -t chartui .`, then `docker run -it --rm chartui`. A workflow publishes the image
-  to GitHub Packages on every push to `main`: `docker run -it --rm ghcr.io/eerkan/chartui`.
+  to GitHub Packages on every push to `main`: `docker run -it --rm ghcr.io/eerkan/chartui`. It
+  copies the image to Docker Hub as well once the account is named in the settings of the
+  repository.
 
 ### Changed
 

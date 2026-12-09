@@ -217,15 +217,18 @@ bell of the terminal and sends its remote notifications; nothing appears on a de
 
 The image is published as `ghcr.io/eerkan/chartui` by `.github/workflows/image.yml`: on every
 push to `main` that changes what goes into the image, and from the Actions tab by hand. Each
-architecture is built on a runner of its own and pushed by its digest; the last job joins the two
-under three tags, the version of `Cargo.toml`, `latest` and `sha-` with the first seven
+architecture is built on a runner of its own and pushed by its digest; the second job joins the
+two under three tags, the version of `Cargo.toml`, `latest` and `sha-` with the first seven
 characters of the commit. The summary of the run lists the tags and the platforms, so that the
-log is not needed to see what came out. Nothing is built under emulation, and the workflow needs
-no secret beyond the token of its own run.
+log is not needed to see what came out. Nothing is built under emulation, and this part needs no
+secret beyond the token of its own run. The package is public: anyone can pull it without an
+account.
 
-A package is private the first time it is published, and nobody else can pull it until its owner
-makes it public once, on the page of the package under "Package settings" and "Change
-visibility".
+The last job copies the image to Docker Hub, under the same tags and without building anything
+again. It is skipped until two settings of the repository exist under "Settings", "Secrets and
+variables", "Actions": the variable `DOCKERHUB_USERNAME`, the name of the Docker Hub account,
+which is the namespace of the image there, and the secret `DOCKERHUB_TOKEN`, an access token of
+that account with read and write permission. A run started after that copies the image.
 
 ## Running the app by hand without touching your settings
 
