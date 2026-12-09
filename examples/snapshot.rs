@@ -301,11 +301,19 @@ fn build_app(opts: &Opts) -> App {
     let mut app = match opts.live {
         Some(secs) => {
             let state = chartui::runtime::spawn();
-            if let Some(s) = opts.symbol {
-                state.lock().set_symbol(s);
-            }
-            if let Some(t) = opts.tf {
-                state.lock().set_timeframe(t);
+            {
+                let mut app = state.lock();
+                if let Some(s) = opts.symbol {
+                    app.set_symbol(s);
+                }
+                if let Some(t) = opts.tf {
+                    app.set_timeframe(t);
+                }
+                // The data of a window of the market is fetched while the window is open, so it is
+                // opened before the wait
+                if market_window(opts) {
+                    open_window(&mut app, opts);
+                }
             }
             std::thread::sleep(Duration::from_secs(secs));
             let app = state.lock().clone();
@@ -396,6 +404,21 @@ fn build_app(opts: &Opts) -> App {
     app.view.log_scale = opts.log_scale;
     app.view.percent_scale = opts.percent;
 
+    // In a live frame a window of the market was opened before the wait
+    if opts.live.is_none() || !market_window(opts) {
+        open_window(&mut app, opts);
+    }
+    app
+}
+
+/// Whether the window of the options reads data that only a background thread fetches: it has to
+/// be open while a live frame waits for its data.
+fn market_window(opts: &Opts) -> bool {
+    opts.scanner || opts.heatmap || opts.exchanges || opts.depth || opts.funding || opts.radar
+}
+
+/// Opens the window of the options over the chart.
+fn open_window(app: &mut App, opts: &Opts) {
     if opts.alert {
         let pair = app.info().pair.clone();
         let p = app.ticker().price;
@@ -521,7 +544,6 @@ fn build_app(opts: &Opts) -> App {
     } else if opts.help {
         app.modal = Modal::Help;
     }
-    app
 }
 
 fn render(app: &App, theme: &Theme, size: (u16, u16)) -> (Buffer, chartui::ui::HitAreas) {

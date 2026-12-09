@@ -59,22 +59,34 @@ The feature never reaches an installed binary.
 
 | Tool | What it does |
 | --- | --- |
-| `examples/snapshot.rs` | Draws one frame from sample data and writes it as a self-contained HTML file. Every window, layout and overlay has a flag; `--help` lists them. `--lang tr` draws the Turkish interface; `--session FRA=09:00-17:30:utc` adds a session of the settings; `--replay N` starts a bar replay `N` candles before the newest one. |
+| `examples/snapshot.rs` | Draws one frame and writes it as a self-contained HTML file. Every window, layout and overlay has a flag; the usage that a wrong option prints lists them. `--lang tr` draws the Turkish interface; `--session FRA=09:00-17:30:utc` adds a session of the settings; `--replay N` starts a bar replay `N` candles before the newest one. With `--live S` the frame shows the live data of the exchange instead of the sample data, after waiting `S` seconds; a window of the market is opened before the wait, so that its data arrives. |
 | `examples/probe.rs` | Connects to the exchange's live streams for a few seconds and counts the messages per stream: shows which streams arrive in your region. |
 | `scripts/html2png.sh` | Converts the HTML of `snapshot` to PNG with headless Chrome. |
+| `scripts/screens.sh` | Draws the screenshots of the README from live data into `assets/`: all of them, or the ones named on the command line. |
 | `scripts/smoke.py` | The live smoke test: drives the real binary in a pseudo terminal. |
 
 ```sh
 cargo build --features dev --example snapshot
 ./target/debug/examples/snapshot 160x44 /tmp/screen.html --ichi --structure --funding
 ./target/debug/examples/snapshot 160x44 /tmp/screen-tr.html --lang tr --daterange
+./target/debug/examples/snapshot 160x44 /tmp/screen-live.html --live 20 --tf 2 --ema
 scripts/html2png.sh /tmp/screen.html /tmp/screen.png
+scripts/screens.sh heatmap                                # one screenshot of the README again
 cargo run --example probe -- 30
 ```
 
 The README shows images from `assets/`. Keep images out of `docs/` and `.github/`, where the
 language test reads every file as text, and reduce a large picture before it is committed, for
 example with `cwebp -q 80 -m 6 -resize 1600 0 picture -o assets/name.webp`.
+
+The screenshots of the README are drawn by `scripts/screens.sh` as lossless WebP files: at twice
+the size of the terminal for a picture the README shows alone, once for one of a row of smaller
+ones, and as a part of the frame for a window that is shown in close-up. The script holds the
+name, the size and the options of every screenshot, so a new one is a line there and a picture in
+the README. Run it again when the look of a screen changes, and look at every picture before
+committing it. The data is live: the script draws a frame again by itself when the exchange sent
+no candles, but a frame can also catch a moment of rest (`REST` in the status row, a window that
+is still fetching) that is worth drawing again by hand.
 
 An emoji at the start of a heading changes the anchor of that heading to `#-name`. An emoji that
 carries a variation selector leaves that selector in the anchor as well, so the headings use emoji

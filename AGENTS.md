@@ -129,6 +129,7 @@ change:
 | A test file | The table in [docs/TESTING.md](docs/TESTING.md#integration-test-files) |
 | A script or an example | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#developer-tools) |
 | The Homebrew formula, or a release it should install | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula); `url`, `version` and `sha256` change together |
+| A screen that the README shows | `scripts/screens.sh` draws the pictures of `assets/` again; look at them before they are committed |
 | Threads, the event loop, the data flow, a constant | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | A document | The index in [docs/README.md](docs/README.md) |
 | The version | `Cargo.toml` and [CHANGELOG.md](CHANGELOG.md) together |

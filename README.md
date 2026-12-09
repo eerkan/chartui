@@ -30,6 +30,12 @@ terminal. No API key is needed; whoever wants to can connect a real account **re
 > [!WARNING]
 > Not investment advice.
 
+![chartui: the chart of BTC/USDT, the order book and the recent trades](assets/chart-main.webp)
+
+The screen as the app opens it: BTC/USDT on `1m`, the nine timeframes in the top row, the order
+book and the recent trades on the right. The pictures on this page are frames of the app, taken
+from live data; a click on a small one opens it in full size.
+
 ## 🚀 Quick start
 
 ```sh
@@ -49,6 +55,19 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
 ## ✨ Features
 
 ### 📈 Charts
+
+![BTC/USDT on the 4h, 1h, 15m and 1m timeframes at once](assets/timeframes-mtf.webp)
+
+BTC/USDT on four timeframes at once: the MTF layout, opened with `F3` (`w` changes the layout).
+
+| `1` · `1w` | `2` · `1d` |
+| --- | --- |
+| ![BTC/USDT with weekly candles](assets/timeframe-1w.webp) | ![BTC/USDT with daily candles](assets/timeframe-1d.webp) |
+| `3` · `4h` | `4` · `1h` |
+| ![BTC/USDT with four-hour candles](assets/timeframe-4h.webp) | ![BTC/USDT with one-hour candles](assets/timeframe-1h.webp) |
+
+The keys `1` to `9` choose the timeframe; the four here are the weekly, the daily, the four-hour
+and the one-hour chart of BTC/USDT.
 
 - **Advanced Chart:** **Ichimoku** cloud shifted 26 periods ahead + Tenkan/Kijun (`C`; at the
   live end the chart keeps room on the right for the cloud that lies ahead, never more than a
@@ -105,7 +124,37 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   or `G` returns to live data. Paper trading and tracked positions are closed during a replay
   (they trade at the live price); the alerts that read candles wait, price alerts keep watching.
 
+![Indicators on the 4h chart of BTC/USDT](assets/chart-indicators.webp)
+
+Indicators on `4h`: Bollinger bands, EMA, VWAP and the MACD sub-pane (`b`, `e`, `u`, `i`).
+
+![Ichimoku cloud and market structure on the 4h chart of BTC/USDT](assets/chart-ichimoku.webp)
+
+The Ichimoku cloud, with room on the right for the part that lies ahead, and the market structure
+(`C`, `Y`).
+
+![Volume profile, Fibonacci levels and drawings on the 4h chart of BTC/USDT](assets/chart-drawings.webp)
+
+Volume profile with the point of control, Fibonacci levels, a support line, a trend line and the
+measuring ruler (`V`, `F`, `D`, `T`, `m`).
+
+| Renko bricks (`c`) | Bar replay (`:replay`) |
+| --- | --- |
+| ![BTC/USDT as Renko bricks](assets/chart-renko.webp) | ![A bar replay of BTC/USDT in November](assets/chart-replay.webp) |
+
 ### 🧭 Market intelligence
+
+![The market heatmap](assets/heatmap.webp)
+
+The heatmap (`H`): the twenty most traded contracts, coloured by their change over 24 hours.
+
+| Market Scanner (`S`) | Multi-exchange and funding arbitrage (`X`) |
+| --- | --- |
+| ![The market scanner with the biggest gainers](assets/scanner.webp) | ![Binance, Bybit and OKX side by side](assets/exchanges.webp) |
+
+| Order Book Depth (`E`) | Funding History and Market Breadth (`N`) |
+| --- | --- |
+| ![The depth of the order book](assets/depth.webp) | ![The funding history and the market breadth](assets/funding.webp) |
 
 - **Institutional Flow & Derivatives Intelligence:** **Top Trader Long/Short** and the **Taker
   Buy/Sell ratio** in the chart header; **StochRSI** and **OI history** in the sub-pane (`i`);
@@ -125,6 +174,15 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   best arbitrage pair.
 
 ### 🧪 Trading
+
+![The backtester on the 1h chart of BTC/USDT](assets/backtest.webp)
+
+The backtester (`B`): a strategy over the candles on screen, with its equity curve and its last
+trades.
+
+| Five strategies side by side (`m`) | A tracked position (`P`) |
+| --- | --- |
+| ![The five strategies of the backtester in one table](assets/backtest-matrix.webp) | ![A long position on BTC/USDT with its entry, take-profit and stop-loss lines](assets/position.webp) |
 
 - **Quant Analysis & Signal Engine:** **Supertrend + ATR(14)** (`U`), **RSI / CVD Divergence**
   marks (`M`), **Pearson correlation matrix** (`K`) and the **5-Strategy Instant Backtester** (`B` —
@@ -149,6 +207,15 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   unrealised PnL, open positions; `y` refreshes).
 
 ### 🎨 Alerts, commands and your setup
+
+![The command palette](assets/command-palette.webp)
+
+The command palette (`:`), with `:theme tokyo` typed in.
+
+![The alerts window](assets/alerts.webp)
+
+The alerts window (`A`): a price above, a volume spike, an EMA cross and the turn of a Renko
+chart, each with its state.
 
 - **Alerts (`A`):** price (`62000`), RSI (`rsi>70`, `rsi<30`), 1-minute sudden move (`1.5%`,
   also written `%1.5`), volume spike (`vol>3`), EMA cross (`emacross`), Supertrend flip
@@ -187,6 +254,24 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
   in that language too. The default language is English. Date and duration formats follow the
   language: `13 Oct` and `2d 05:00` in English, `13.10` and `2g 05:00` in Turkish; clock labels
   (`14:30`) and numbers (`61,166.8`) are the same in both.
+
+![The interface in Turkish](assets/interface-turkish.webp)
+
+The same chart in Turkish (`:lang tr`); the command names stay English.
+
+| Binance Dark | Catppuccin |
+| --- | --- |
+| ![The Binance Dark theme](assets/theme-binance.webp) | ![The Catppuccin theme](assets/theme-catppuccin.webp) |
+
+| Tokyo Night | Bloomberg Amber |
+| --- | --- |
+| ![The Tokyo Night theme](assets/theme-tokyo.webp) | ![The Bloomberg Amber theme](assets/theme-amber.webp) |
+
+| Monochrome | Light |
+| --- | --- |
+| ![The Monochrome theme](assets/theme-mono.webp) | ![The Light theme](assets/theme-light.webp) |
+
+The six themes (`t`).
 
 ## 📋 Shortcuts
 

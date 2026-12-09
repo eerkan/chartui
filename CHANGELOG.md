@@ -12,6 +12,8 @@ version did are marked **Breaking**.
 - A Homebrew formula, `Formula/chartui.rb`, that installs the release on macOS and Linux:
   `brew install eerkan/chartui/chartui` takes it from the tap `eerkan/chartui`, as a prebuilt
   bottle on Apple Silicon and Linux. The project is published at https://github.com/eerkan/chartui.
+- Screenshots of the app in the README, on BTC/USDT: the timeframes, the charts, the windows and
+  the six themes. `scripts/screens.sh` draws them again from live data.
 
 ### Changed
 
