@@ -45,7 +45,8 @@ python3 -I scripts/smoke.py "$HOME/.cargo/bin/chartui"    # live smoke test, abo
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the four checks on macOS and Ubuntu for every
 push and pull request, and a build with the tests on the oldest toolchain `Cargo.toml` declares.
-`tests/docs.rs` fails when the workflow and the checks drift apart.
+`tests/docs.rs` fails when the workflow and the checks drift apart. A second workflow,
+`.github/workflows/image.yml`, publishes the container image when what goes into it changes.
 
 ## Hard rules
 
@@ -129,7 +130,7 @@ change:
 | A test file | The table in [docs/TESTING.md](docs/TESTING.md#integration-test-files) |
 | A script or an example | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#developer-tools) |
 | The Homebrew formula, or a release it should install | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula); `url`, `version` and `sha256` change together |
-| The `Dockerfile` or `.dockerignore` | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#docker-image); the README quick start |
+| The `Dockerfile`, `.dockerignore` or `.github/workflows/image.yml` | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#docker-image); the README quick start |
 | A screen that the README shows | `scripts/screens.sh` draws the pictures of `assets/` again; look at them before they are committed |
 | Threads, the event loop, the data flow, a constant | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | A document | The index in [docs/README.md](docs/README.md) |

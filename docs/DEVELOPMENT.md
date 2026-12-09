@@ -215,6 +215,18 @@ docker run -it --rm --user "$(id -u):$(id -g)" -e HOME=/home/chartui \
 The code of the macOS notification is built for macOS only. An alert in a container rings the
 bell of the terminal and sends its remote notifications; nothing appears on a desktop.
 
+The image is published as `ghcr.io/eerkan/chartui` by `.github/workflows/image.yml`: on every
+push to `main` that changes what goes into the image, and from the Actions tab by hand. Each
+architecture is built on a runner of its own and pushed by its digest; the last job joins the two
+under three tags, the version of `Cargo.toml`, `latest` and `sha-` with the first seven
+characters of the commit. The summary of the run lists the tags and the platforms, so that the
+log is not needed to see what came out. Nothing is built under emulation, and the workflow needs
+no secret beyond the token of its own run.
+
+A package is private the first time it is published, and nobody else can pull it until its owner
+makes it public once, on the page of the package under "Package settings" and "Change
+visibility".
+
 ## Running the app by hand without touching your settings
 
 While developing you start the binary often. Keep it away from the real settings:

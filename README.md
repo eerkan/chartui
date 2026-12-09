@@ -47,8 +47,9 @@ chartui ETH -t 4h --log                           # -t = --tf; the --tf=4h form 
 chartui SOL --percent                             # price axis in percent of the window start
 chartui --lang tr                                 # Turkish interface (English is the default)
 cargo run --release                               # from a clone of the repository
+docker run -it --rm ghcr.io/eerkan/chartui        # the published image, nothing to build
 docker build -t chartui .                         # the same clone, as a container image
-docker run -it --rm chartui                       # opens the image in the terminal
+docker run -it --rm chartui                       # opens the image built here
 ```
 
 Some streams do not arrive in every region; the app fills what is missing from REST. What to check
@@ -56,7 +57,9 @@ when a chart stays empty is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md
 
 The image holds nothing but the application. The settings, the paper journal and the exports stay
 inside the container unless a folder of the host is mounted over them, and the clock is UTC
-without `TZ`; the commands are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#docker-image).
+without `TZ`; the commands are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#docker-image). A
+workflow publishes the image to GitHub Packages on every push to `main` that changes what goes
+into it.
 
 ## ✨ Features
 
@@ -421,7 +424,7 @@ cargo install --path . --locked --force              # installs `chartui`
 
 A Homebrew formula is in `Formula/chartui.rb`; how users install it and how to update it is in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#homebrew-formula). The `Dockerfile` at the root builds
-the application as a container image; [how it is built and run](docs/DEVELOPMENT.md#docker-image)
+the application as a container image; [how it is built, run and published](docs/DEVELOPMENT.md#docker-image)
 is described on the same page.
 
 The code is written in English, like everything else in the repository, in the Rust 2024 edition
